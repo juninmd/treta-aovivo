@@ -1,7 +1,7 @@
 minimumReleaseAge: 4320
 
-# @juninmd/sonido 2.4.0 is our own design system, released after the 3-day
-# maturity window. Excluded for that exact version only; drop this entry once
-# 2.4.0 matures instead of widening the allowlist.
+# @juninmd/sonido is our own design system. 2.16.0 is excluded for that exact
+# version only, by owner decision (same-day release); narrow the allowlist back
+# once 2.16.0 matures instead of keeping the entry.
 minimumReleaseAgeExclude:
-  - "@juninmd/sonido@2.4.0"
+  - "@juninmd/sonido@2.16.0"
