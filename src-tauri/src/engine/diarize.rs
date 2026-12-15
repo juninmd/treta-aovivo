@@ -31,6 +31,7 @@ pub(super) fn contested(raw: &[usize], speaker: usize) -> bool {
 pub(super) struct Counters {
     pub embed: std::cell::Cell<(u128, u32)>,
     pub vad: std::cell::Cell<(u128, u32)>,
+    pub asr: std::cell::Cell<(u128, u32)>,
 }
 pub(super) struct Prof<'a>(&'a std::cell::Cell<(u128, u32)>, std::time::Instant);
 impl<'a> Prof<'a> {
@@ -120,6 +121,24 @@ impl Diarizer {
     }
 }
 
+/// Rejoins back-to-back runs of the same voice. The noise gate cuts a segment at every
+/// pause before knowing who spoke; when both sides are the same person, the cut only
+/// split their sentence, and the recognizer reads a whole sentence better than halves.
+pub(super) fn join_same_speaker(runs: Vec<Run>) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+    for r in runs {
+        match out.last_mut() {
+            Some(last) if last.speaker == r.speaker && last.end == r.start => {
+                last.end = r.end;
+                last.overlap |= r.overlap;
+                last.is_new |= r.is_new;
+            }
+            _ => out.push(r),
+        }
+    }
+    out
+}
+
 /// Labels each window with a known speaker, or with a provisional id when it
 /// matches none. Unknown windows are clustered among themselves, so a segment
 /// that holds several new voices (the first minute of a stream, or a debate over
@@ -157,6 +176,14 @@ fn mean_embedding(window_embeddings: &[Option<Vec<f32>>]) -> Option<Vec<f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuts_inside_one_voice_are_rejoined_and_speaker_changes_kept() {
+        let run = |speaker, start, end| Run { speaker, start, end, similarity: 0.8, is_new: false, overlap: false };
+        let joined = join_same_speaker(vec![run(0, 0, 10), Run { overlap: true, ..run(0, 10, 20) }, run(1, 20, 30), run(1, 35, 40)]);
+        let spans: Vec<_> = joined.iter().map(|r| (r.speaker, r.start, r.end, r.overlap)).collect();
+        assert_eq!(spans, vec![(0, 0, 20, true), (1, 20, 30, false), (1, 35, 40, false)], "a gap means separate clips");
+    }
 
     #[test]
     fn crosstalk_is_flagged_but_a_stray_window_is_not() {

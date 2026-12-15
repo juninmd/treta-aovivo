@@ -48,6 +48,22 @@ async function play(s: DebateSession, events: EngineEvent[]) {
 }
 
 describe("DebateSession", () => {
+  it("uses the text the engine transcribed instead of calling the ASR endpoint", async () => {
+    const deps = fakeDeps();
+    const s = new DebateSession(deps, { nameAfterTurns: 0 });
+    await play(s, [
+      { type: "started", source: "test" },
+      { ...(seg(1, 0, 0, 3, "A") as Extract<EngineEvent, { type: "segment" }>), text: "  Boa noite a todos.  " },
+      // Whisper-style noise caption from any recognizer is still dropped.
+      { ...(seg(2, 0, 3.1, 4, "B") as Extract<EngineEvent, { type: "segment" }>), text: "[Música]" },
+      { type: "segment", id: 3, speaker: 1, start: 5, end: 7, similarity: 0.8, newSpeaker: true, audio: null, text: "Sem áudio, mas com texto." },
+      { type: "ended", t: 7 },
+    ]);
+    expect(deps.calls.filter((c) => c.startsWith("asr:"))).toEqual([]);
+    expect(s.getState().utterances.map((u) => u.text)).toEqual(["Boa noite a todos.", "Sem áudio, mas com texto."]);
+    expect(s.getState().timings.filter((t) => t.stage === "transcribe")).toEqual([]);
+  });
+
   it("turns voice segments into a scored, fact-checked debate", async () => {
     const deps = fakeDeps();
     const s = new DebateSession(deps, { nameAfterTurns: 0 });

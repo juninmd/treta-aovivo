@@ -1,6 +1,6 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type { LanguageModel, TranscriptionModel } from "ai";
+import type { EmbeddingModel, LanguageModel, TranscriptionModel } from "ai";
 
 export type FetchFn = typeof globalThis.fetch;
 
@@ -10,10 +10,17 @@ export const PRESETS = {
   openrouter: { label: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", needsKey: true },
   openai: { label: "OpenAI", baseURL: "https://api.openai.com/v1", needsKey: true },
   groq: { label: "Groq", baseURL: "https://api.groq.com/openai/v1", needsKey: true },
+  parakeet: { label: "Parakeet no app (CPU, sem servidor)", baseURL: "", needsKey: false },
   whisperLocal: { label: "Whisper local (tools/whisper-server)", baseURL: "http://127.0.0.1:8765/v1", needsKey: false },
   custom: { label: "Personalizado", baseURL: "", needsKey: false },
 } as const;
 export type PresetId = keyof typeof PRESETS;
+
+/** Presets transcribed by the voice engine itself, by model id (`models::ASR_MODELS` in Rust). */
+const ENGINE_ASR: Partial<Record<PresetId, string>> = { parakeet: "parakeet-tdt-v3" };
+
+/** The in-engine recognizer for this endpoint, or undefined when the app transcribes over HTTP. */
+export const engineAsrModel = (ep: Pick<Endpoint, "preset">): string | undefined => ENGINE_ASR[ep.preset];
 
 export const REASONING = ["default", "none", "low", "medium", "high"] as const;
 export type Reasoning = (typeof REASONING)[number];
@@ -58,6 +65,11 @@ export function languageModel(ep: Endpoint, fetchFn: FetchFn = fetch): LanguageM
     supportsStructuredOutputs: true,
     transformRequestBody: (body) => (effort && effort !== "default" ? { ...body, reasoning_effort: effort } : body),
   }).chatModel(ep.model);
+}
+
+/** Embeddings from the same OpenAI-compatible endpoint (Ollama, OpenAI, LiteLLM…), POST /embeddings. */
+export function embeddingModel(ep: Endpoint, fetchFn: FetchFn = fetch): EmbeddingModel {
+  return createOpenAICompatible({ name: ep.preset, baseURL: normalizeBaseURL(ep.baseURL), apiKey: ep.apiKey || undefined, fetch: fetchFn }).embeddingModel(ep.model);
 }
 
 export function transcriptionModel(ep: Endpoint, fetchFn: FetchFn = fetch): TranscriptionModel {

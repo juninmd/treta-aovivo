@@ -5,7 +5,7 @@ Treta ao Vivo: a Tauri 2 desktop app that follows a live debate. It transcribes 
 ## Stack
 - Frontend: React 19, TypeScript, Vite, Vercel AI SDK 7 (`src/core`, `src/ui`, `src/app`).
 - Desktop shell and voice engine: Rust in `src-tauri/` (Tauri 2). Speaker diarization via sherpa-onnx (CAM++) in the `treta-engine` binary.
-- Local ASR (optional): Python server in `tools/whisper-server/`, run with `uv`.
+- Speech recognition: Parakeet TDT 0.6B v3 via sherpa-onnx inside `treta-engine` (default, CPU, `engine/asr.rs`). Optional HTTP path: Python Whisper server in `tools/whisper-server/`, run with `uv`.
 - Platform: Windows 11 is the only validated target. Requires Node 22+, pnpm 10, stable Rust, `ffmpeg` and `yt-dlp` on PATH.
 
 ## Commands
@@ -31,12 +31,13 @@ Treta ao Vivo: a Tauri 2 desktop app that follows a live debate. It transcribes 
 - Conventional Commits (`fix:`, `feat:`, `docs:`). A bug fix lands with a test that failed before the fix.
 - A PR needs green CI before merge.
 - API keys live only in the OS credential store (`secrets.rs`), never in config files or the repo. The allowed secret names are a fixed list there; keep it closed.
-- Env vars read by the scripts and core (names only): `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_REASONING`, `ASR_BASE_URL`, `ASR_MODEL`, `ASR_API_KEY`, `VOICE_MODEL`, `VOICE_THRESHOLD`, `SEARCH`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`, `SERPER_API_KEY`, `PARTICIPANTS`, `BROWSER_CHANNEL`, `TZ`, `TRETA_FACE_SAMPLE`.
+- Env vars read by the scripts and core (names only): `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_REASONING`, `ASR_BASE_URL`, `ASR_MODEL`, `ASR_API_KEY`, `VOICE_MODEL`, `VOICE_THRESHOLD`, `EMBED_MODEL`, `READ_CAPTIONS`, `SEARCH`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`, `SERPER_API_KEY`, `PARTICIPANTS`, `BROWSER_CHANNEL`, `TZ`, `TRETA_FACE_SAMPLE`.
 - The `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320`: new package versions are blocked for three days. Do not bypass it to get a fresh release.
 
 ## Gotchas
 - Speaker attribution is uncertain on purpose: overlapping speech, self-named speakers and near-silent voices stay unscored until someone reviews them. Do not "fix" this by forcing attribution.
-- The first session downloads the voice models (about 30 MB, sha256-checked) into the app data folder.
+- The first session downloads the voice models (about 30 MB) and Parakeet (about 490 MB), sha256-checked, into the app data folder.
+- `tools/test-videos` scores diarization (`eval_diar.py`), transcription (`eval_asr.py`) and repeated-claim detection (`eval_repeats.ts`); rerun them when touching `gate.rs`, `asr.rs` or `repeats.ts`.
 - The `src-tauri/assets/seeta_fd_frontal_v1.0.bin` model and its license are tracked in git; do not replace it casually.
 - `pnpm homologate` runs against a real video and real providers. It is not part of CI.
 - There is no installer yet: the app runs from source.

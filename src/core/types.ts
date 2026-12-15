@@ -25,8 +25,9 @@ export type EngineEvent =
   | { type: "status"; message: string }
   | { type: "started"; source: string }
   | { type: "activity"; t: number; speaking: boolean; level: number }
-  | { type: "segment"; id: number; speaker: number; start: number; end: number; similarity: number; newSpeaker: boolean; overlap?: boolean; audio?: string | null }
+  | { type: "segment"; id: number; speaker: number; start: number; end: number; similarity: number; newSpeaker: boolean; overlap?: boolean; audio?: string | null; text?: string | null }
   | { type: "face"; speaker: number; t: number; portrait: Portrait }
+  | { type: "caption"; speaker: number; t: number; image: string }
   | { type: "error"; message: string }
   | { type: "ended"; t: number };
 
@@ -86,6 +87,8 @@ export interface Claim {
   confidence?: number;
   sources?: SearchResult[];
   error?: string;
+  /** Same claim as this earlier one (reworded or not): its check was reused, not repeated. */
+  repeatOf?: string;
 }
 
 export interface Fallacy {

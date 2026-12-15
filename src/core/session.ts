@@ -2,7 +2,9 @@ import { APICallError, RetryError } from "ai";
 import type { Analysis, AnalyzeInput } from "./analyze";
 import type { Judgement, JudgeInput } from "./factcheck";
 import { addressesSelf, reconcileNames } from "./attribution";
+import { cleanTranscript } from "./transcribe";
 import { createLimiter } from "./limiter";
+import { RepeatFinder, type Embed } from "./repeats";
 import { diversify } from "./search";
 import { defaultName, type NameGuess } from "./names";
 import { DEFAULT_TURN_POLICY, TurnBuilder, type TurnPolicy } from "./turns";
@@ -14,6 +16,10 @@ export interface SessionDeps {
   search(query: string): Promise<SearchResult[]>;
   judge(input: JudgeInput): Promise<Judgement>;
   suggestNames?(utterances: Utterance[], speakerIds: number[]): Promise<NameGuess[]>;
+  /** Name in an on-screen caption image ("" when there is none); needs a vision model. */
+  readCaption?(image: string): Promise<string>;
+  /** Text embedding; lets a reworded repeat of a checked claim reuse its check. */
+  embed?: Embed;
   today: string;
   clock?: () => number;
 }
@@ -95,12 +101,21 @@ export class DebateSession {
   private idleWaiters: (() => void)[] = [];
   private seq = 0;
   private readonly clock: () => number;
+  private repeats: RepeatFinder;
+  /** Each claim's whole check, so a repeat can wait for the claim it repeats. */
+  private checks = new Map<string, Promise<void>>();
+  /** Names read from on-screen captions, per voice, and the voices they settled. */
+  private captionReads = new Map<number, string[]>();
+  private namedByCaption = new Set<number>();
+  private captionQueue = createLimiter(1);
+  private captionsOff = false;
 
   constructor(private deps: SessionDeps, private opts: SessionOptions = {}) {
     this.turns = new TurnBuilder(opts.turnPolicy ?? DEFAULT_TURN_POLICY);
     this.analysisQueue = createLimiter(opts.analyzeConcurrency ?? 1);
     this.checkQueue = createLimiter(opts.checkConcurrency ?? 2);
     this.clock = deps.clock ?? (() => Date.now());
+    this.repeats = new RepeatFinder(deps.embed);
   }
 
   getState = (): SessionState => this.state;
@@ -150,6 +165,8 @@ export class DebateSession {
         return this.onSegment(ev);
       case "face":
         return this.onFace(ev.speaker, ev.portrait);
+      case "caption":
+        return this.onCaption(ev.speaker, ev.image);
       case "error":
         return this.set({ errors: [...this.state.errors, ev.message] });
       case "ended":
@@ -183,16 +200,18 @@ export class DebateSession {
     const speakers = this.ensureSpeaker(seg.speaker).map((s) => (s.id === seg.speaker ? { ...s, talkSeconds: s.talkSeconds + (seg.end - seg.start) } : s));
     this.set({ speakers, t: Math.max(this.state.t, seg.end) });
     if (before < MIN_SCORED_TALK_SECS && this.talkOf(seg.speaker) >= MIN_SCORED_TALK_SECS) this.refreshAttribution();
-    if (!seg.audio) return;
-    const clip = seg.audio;
+    // Text from the engine's own recognizer, when it has one; otherwise the clip goes to the ASR endpoint.
+    const engineText = typeof seg.text === "string" ? seg.text : undefined;
+    if (!seg.audio && engineText === undefined) return;
+    const clip = seg.audio ?? null;
     this.asrPending++;
     void this.track(
       this.asr(async () => {
         const started = this.clock();
         const prompt = transcriptTail(this.state.utterances, 300);
         try {
-          const text = await this.deps.transcribe(clip, prompt);
-          this.timing("transcribe", started);
+          const text = engineText !== undefined ? cleanTranscript(engineText) : await this.deps.transcribe(clip!, prompt);
+          if (engineText === undefined) this.timing("transcribe", started);
           // A merge may have happened while this segment waited in the queue.
           const { closed, current } = this.turns.add({ id: seg.id, speaker: this.canonical(seg.speaker), start: seg.start, end: seg.end, text, clip, overlap: seg.overlap });
           if (closed) this.onClosed(closed);
@@ -213,6 +232,38 @@ export class DebateSession {
       return { ...s, portraits: topPortraits([...s.portraits, portrait]) };
     });
     this.set({ speakers });
+  }
+
+  /**
+   * A caption names whoever the camera shows, usually the one talking. One read could be a
+   * cutaway to someone else, so a voice takes the name only when two reads agree.
+   */
+  private onCaption(raw: number, image: string) {
+    const read = this.deps.readCaption;
+    if (!read || this.captionsOff || this.namedByUser.has(this.canonical(raw))) return;
+    void this.track(
+      this.captionQueue(async () => {
+        if (this.captionsOff) return;
+        let name: string;
+        try {
+          name = await read(image);
+        } catch (e) {
+          this.captionsOff = true;
+          this.set({ messages: [...this.state.messages, `Leitura de nomes na tela desligada (o modelo precisa aceitar imagens): ${errText(e)}`] });
+          return;
+        }
+        const speaker = this.canonical(raw);
+        if (!name || this.namedByUser.has(speaker)) return;
+        const reads = [...(this.captionReads.get(speaker) ?? []), name];
+        this.captionReads.set(speaker, reads);
+        const key = (n: string) => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const agreed = reads.find((n, i) => reads.some((m, j) => j !== i && key(m) === key(n)));
+        if (!agreed || this.nameOf(speaker) === agreed) return;
+        this.namedByCaption.add(speaker);
+        this.set({ speakers: this.state.speakers.map((s) => (s.id === speaker ? { ...s, name: agreed } : s)) });
+        this.refreshAttribution();
+      }),
+    );
   }
 
   private timing(stage: Timing["stage"], started: number) {
@@ -279,7 +330,11 @@ export class DebateSession {
           this.set({ fallacies: [...this.state.fallacies, ...fallacies], claims: [...this.state.claims, ...claims] });
           // Audio is only replayed for moments; a live debate would otherwise keep hours of it in memory.
           if (!claims.length && !fallacies.length) this.dropClips(u.id);
-          claims.forEach((c) => void this.track(this.checkQueue(() => this.check(c, u.text))));
+          for (const c of claims) {
+            const done = this.checkOnce(c, u.text);
+            this.checks.set(c.id, done);
+            void this.track(done);
+          }
         } catch (e) {
           this.set({ errors: [...this.state.errors, `Análise falhou (${u.start.toFixed(0)}s): ${errText(e)}`] });
         }
@@ -296,7 +351,7 @@ export class DebateSession {
     const n = this.closedTurns;
     if (!first || n < first) return false;
     // Later runs see more of the debate and may correct an early guess.
-    const unsettled = this.state.speakers.some((s) => !this.namedByUser.has(s.id) && s.talkSeconds >= MIN_NAMED_TALK_SECS);
+    const unsettled = this.state.speakers.some((s) => !this.namedByUser.has(s.id) && !this.namedByCaption.has(s.id) && s.talkSeconds >= MIN_NAMED_TALK_SECS);
     return n === first || (unsettled && (n - first) % nameEvery === 0);
   }
 
@@ -320,6 +375,20 @@ export class DebateSession {
     return diversify(ok);
   }
 
+  /** A repeat waits for the claim it repeats and takes its verdict; anything else is searched and judged. */
+  private async checkOnce(c: Claim, utterance: string) {
+    const original = await this.repeats.find(c.id, c.quote);
+    if (original) {
+      await this.checks.get(original);
+      const o = this.state.claims.find((x) => x.id === original);
+      if (o?.status === "done") {
+        this.patchClaim(c.id, { status: "done", repeatOf: original, verdict: o.verdict, explanation: o.explanation, confidence: o.confidence, sources: o.sources });
+        return;
+      }
+    }
+    await this.checkQueue(() => this.check(c, utterance));
+  }
+
   private async check(c: Claim, utterance: string) {
     const started = this.clock();
     try {
@@ -336,14 +405,16 @@ export class DebateSession {
 
   private async autoName() {
     if (!this.deps.suggestNames || this.naming) return;
-    const ids = this.state.speakers.map((s) => s.id).filter((id) => !this.namedByUser.has(id));
+    // A name read on screen is stronger evidence than one inferred from the transcript.
+    const fixed = (id: number) => this.namedByUser.has(id) || this.namedByCaption.has(id);
+    const ids = this.state.speakers.map((s) => s.id).filter((id) => !fixed(id));
     const closed = this.state.utterances.filter((u) => u.closed);
     if (!ids.length || !closed.length) return;
     this.naming = true;
     try {
       const guesses = reconcileNames(await this.track(this.deps.suggestNames(closed, ids)), closed);
       const byId = new Map(guesses.map((g) => [g.speaker, g.name]));
-      this.set({ speakers: this.state.speakers.map((s) => (byId.has(s.id) && !this.namedByUser.has(s.id) ? { ...s, name: byId.get(s.id)! } : s)) });
+      this.set({ speakers: this.state.speakers.map((s) => (byId.has(s.id) && !fixed(s.id) ? { ...s, name: byId.get(s.id)! } : s)) });
       this.refreshAttribution();
     } catch (e) {
       this.set({ errors: [...this.state.errors, `Sugestão de nomes falhou: ${errText(e)}`] });

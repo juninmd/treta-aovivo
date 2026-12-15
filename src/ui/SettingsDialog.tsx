@@ -28,7 +28,15 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); onSave(draft); onClose(); }}>
         <h3 id="cfg-title">Configuração</h3>
         <EndpointFields legend="LLM (OpenAI-compatible)" reasoning value={draft.llm} presets={["ollama", "litellm", "openrouter", "openai", "groq", "custom"]} filter={(m) => !/embed|whisper|transcri/i.test(m)} onChange={(llm) => set("llm", llm)} />
-        <EndpointFields legend="Transcrição (OpenAI-compatible)" value={draft.asr} presets={["whisperLocal", "groq", "openai", "litellm", "custom"]} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
+        <fieldset>
+          <legend>Afirmações repetidas</legend>
+          <label className="wide">
+            Modelo de embedding (opcional, no mesmo provedor do LLM)
+            <input id="embed-model" value={draft.embedModel} placeholder="Ex.: granite-embedding:278m" onChange={(e) => set("embedModel", e.target.value.trim())} />
+          </label>
+          <p className="hint">Repetição literal já reaproveita a checagem. Com um modelo de embedding, a mesma afirmação com outras palavras também reaproveita, sem nova busca. Números diferentes ou uma negação nunca contam como repetição.</p>
+        </fieldset>
+        <EndpointFields legend="Transcrição" value={draft.asr} presets={["parakeet", "whisperLocal", "groq", "openai", "litellm", "custom"]} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
         <fieldset>
           <legend>Busca na web</legend>
           <label className="wide">
@@ -76,6 +84,14 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
               checked={draft.voice.captureFaces}
               onChange={(captureFaces) => set("voice", { ...draft.voice, captureFaces })}
               label="Capturar fotos de quem fala a partir do vídeo (link ou arquivo)"
+            />
+          </div>
+          <div className="wide">
+            <Checkbox
+              id="read-captions"
+              checked={draft.readCaptions}
+              onChange={(readCaptions) => set("readCaptions", readCaptions)}
+              label="Ler o nome de quem fala na legenda da tela (o LLM precisa aceitar imagens)"
             />
           </div>
           <p className="hint">Participantes ajudam a dar nome às vozes (o nome só é usado com pista na fala). Limiar maior separa mais vozes; menor junta vozes parecidas.</p>

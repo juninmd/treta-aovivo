@@ -42,6 +42,7 @@ export function Checks({ claims, speakers, focus }: { claims: Claim[]; speakers:
               <blockquote>“{c.quote}”</blockquote>
               <div className="q">busca: {c.query}{c.counterQuery ? ` · fonte primária: ${c.counterQuery}` : ""}</div>
               {c.explanation && <p className="why">{c.explanation}</p>}
+              {c.repeatOf && <p className="why">Mesma afirmação de {fmt(claims.find((o) => o.id === c.repeatOf)?.at ?? c.at)}: veredito reaproveitado, sem nova busca.</p>}
               {c.error && <p className="why err">{c.error}</p>}
               {!!c.sources?.length && (
                 <ul className="src">
