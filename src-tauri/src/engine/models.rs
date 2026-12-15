@@ -28,13 +28,13 @@ pub const EMBEDDINGS: &[ModelSpec] = &[
         id: "wespeaker-resnet34",
         file: "wespeaker_en_voxceleb_resnet34_LM.onnx",
         url: "speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
-        sha256: "e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012",
+        sha256: "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
     },
     ModelSpec {
         id: "3dspeaker-campplus",
         file: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
         url: "speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
-        sha256: "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+        sha256: "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
     },
     ModelSpec {
         id: "nemo-titanet-small",
