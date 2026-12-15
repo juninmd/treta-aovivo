@@ -140,6 +140,7 @@ pnpm homologate --file debate.mp4 --limit-seconds 300
 ```
 
 A homologação roda o mesmo pipeline do app sem interface e gera `homologation/report.md` (+ `report.json` e fotos).
+Sem live à mão, [`tools/test-videos`](tools/test-videos/README.md) gera debates fictícios com gabarito (quem fala, quando e o quê) e mede a separação de vozes.
 
 ## Desenvolvimento
 
