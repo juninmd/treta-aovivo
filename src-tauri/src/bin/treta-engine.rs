@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use treta_aovivo_lib::engine::{run, source::SourceSpec, EngineConfig, Session};
 
 const USAGE: &str = "usage: treta-engine (--url <link> | --file <path> | --mic | --system) [--speed 1.0] \
-[--models <dir>] [--voice-model 3dspeaker-campplus] [--threshold 0.55] [--max-speakers 4] [--no-audio] [--no-faces]";
+[--models <dir>] [--voice-model 3dspeaker-campplus] [--threshold 0.55] [--max-speakers 4] [--no-audio] [--no-faces] [--asr parakeet-tdt-v3|whisper-turbo] [--language pt] [--no-gate]";
 
 fn main() {
     if let Err(e) = real_main() {
@@ -33,6 +33,9 @@ fn real_main() -> anyhow::Result<()> {
             "--max-speakers" => cfg.max_speakers = val()?.parse()?,
             "--no-audio" => cfg.include_audio = false,
             "--no-faces" => cfg.capture_faces = false,
+            "--no-gate" => cfg.noise_gate = false,
+            "--asr" => cfg.asr_model = val()?,
+            "--language" => cfg.asr_language = val()?,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());

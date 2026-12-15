@@ -59,6 +59,11 @@ impl SpeakerClusters {
         self.speakers.iter().filter(|s| s.merged_into.is_none()).count()
     }
 
+    /// Ids handed out so far, merged ones included: the next new speaker gets this id.
+    pub fn slots(&self) -> usize {
+        self.speakers.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

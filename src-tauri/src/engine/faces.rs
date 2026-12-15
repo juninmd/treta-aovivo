@@ -113,9 +113,14 @@ impl FaceGrabber {
         self.tap.as_ref().is_none_or(VideoTap::exhausted)
     }
 
+    /// The 640x360 RGB frame closest to `t`, waiting a little for the decode to reach it.
+    pub fn frame(&self, t: f64) -> Option<Vec<u8>> {
+        self.tap.as_ref().and_then(|tap| tap.frame_near(t, Duration::from_secs(8)))
+    }
+
     /// Portrait of whoever dominates the frame at `t`, if anyone does.
     pub fn grab(&mut self, t: f64) -> Result<Option<Portrait>> {
-        let Some(rgb) = self.tap.as_ref().and_then(|tap| tap.frame_near(t, Duration::from_secs(8))) else { return Ok(None) };
+        let Some(rgb) = self.frame(t) else { return Ok(None) };
         self.portrait_from_rgb(rgb)
     }
 

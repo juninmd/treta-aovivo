@@ -50,5 +50,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
+      # rust-cache keeps sherpa-onnx-sys's build output but prunes the prebuilt libraries in
+      # target/sherpa-onnx-prebuilt, so the first rebuild of that crate fails with "could not find native static
+      # library sherpa-onnx-c-api". Without the libraries, rebuild the crate so it downloads them.
+      - name: Drop a pruned sherpa-onnx cache
+        shell: bash
+        run: |
+          if ! ls target/sherpa-onnx-prebuilt/*/lib/sherpa-onnx-c-api.lib >/dev/null 2>&1; then
+            rm -rf target/sherpa-onnx-prebuilt
+            cargo clean -p sherpa-onnx-sys
+          fi
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --lib

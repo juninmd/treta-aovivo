@@ -8,17 +8,24 @@ export interface Settings {
   search: { provider: SearchSettings["provider"]; googleKey: string; googleCx: string; serperKey: string };
   voice: VoiceConfig;
   source: SourceSpec;
+  /** Embedding model on the LLM endpoint (e.g. granite-embedding:278m on Ollama); empty turns paraphrase detection off. */
+  embedModel: string;
+  /** Read name captions on screen with the LLM (needs a model that accepts images). */
+  readCaptions: boolean;
   /** Who is expected in the debate, separated by ";" or ","; helps name the voices. */
   participants: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   llm: { preset: "ollama", baseURL: "http://localhost:11434/v1", model: "" },
-  asr: { preset: "whisperLocal", baseURL: "http://127.0.0.1:8765/v1", model: "", language: "pt" },
+  // Runs in the engine on the CPU: works without the Python server or a GPU.
+  asr: { preset: "parakeet", baseURL: "", model: "", language: "pt" },
   search: { provider: "duckduckgo", googleKey: "", googleCx: "", serperKey: "" },
   voice: { voiceModel: "3dspeaker-campplus", threshold: 0.55, maxSpeakers: 4, captureFaces: true },
   source: { kind: "url", url: "", speed: 1 },
   participants: "",
+  embedModel: "",
+  readCaptions: true,
 };
 
 const STORE_KEY = "treta.settings.v1";
@@ -57,6 +64,8 @@ export async function loadSettings(): Promise<Settings> {
     voice: { ...DEFAULT_SETTINGS.voice, ...stored.voice },
     source: stored.source ?? DEFAULT_SETTINGS.source,
     participants: stored.participants ?? "",
+    embedModel: typeof stored.embedModel === "string" ? stored.embedModel : "",
+    readCaptions: typeof stored.readCaptions === "boolean" ? stored.readCaptions : DEFAULT_SETTINGS.readCaptions,
   };
   const [llmKey, asrKey, googleKey, serperKey] = await Promise.all(
     Object.values(SECRET_KEYS).map((k) =>
@@ -84,6 +93,8 @@ export async function saveSettings(s: Settings): Promise<void> {
     voice: s.voice,
     source: s.source,
     participants: s.participants,
+    embedModel: s.embedModel,
+    readCaptions: s.readCaptions,
   };
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(stored));

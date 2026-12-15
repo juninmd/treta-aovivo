@@ -26,7 +26,7 @@ Transcreve em tempo real, separa os falantes pela voz, checa afirmações em not
 </div>
 
 > **Cole o link do debate, clique em Iniciar e veja o placar se formar enquanto as pessoas falam.**
-> Com Ollama e o Whisper local, áudio e transcrição ficam na sua máquina; só as buscas de checagem vão para a web.
+> Com Ollama e a transcrição Parakeet do próprio app, áudio e transcrição ficam na sua máquina; só as buscas de checagem vão para a web.
 
 ## Por que Treta ao Vivo
 
@@ -66,18 +66,18 @@ O escopo é um só: **acompanhar um debate enquanto ele acontece**. Não edita v
 
 ## Rodar
 
-Requisitos: Windows 11, Node 22+, pnpm 10, Rust estável, `ffmpeg` e `yt-dlp` no PATH, um LLM OpenAI-compatible (Ollama, LiteLLM, OpenRouter, OpenAI, Groq…) e, para o Whisper local, GPU NVIDIA + [uv](https://docs.astral.sh/uv/).
+Requisitos: Windows 11, Node 22+, pnpm 10, Rust estável, `ffmpeg` e `yt-dlp` no PATH, um LLM OpenAI-compatible (Ollama, LiteLLM, OpenRouter, OpenAI, Groq…). A transcrição padrão (Parakeet) roda dentro do app, na CPU; o Whisper local é opcional e pede GPU NVIDIA + [uv](https://docs.astral.sh/uv/).
 
 ```sh
 pnpm install
-pnpm whisper:local        # outro terminal: Whisper large-v3-turbo em 127.0.0.1:8765
 pnpm tauri dev
+pnpm whisper:local        # opcional, outro terminal: Whisper large-v3-turbo em 127.0.0.1:8765
 ```
 
 Em **Configurar**, escolha provedor e modelo de LLM, transcrição e busca. As chaves ficam no cofre de credenciais do sistema, nunca no `localStorage`.
 
 > [!NOTE]
-> Ainda não há instalador: o app roda a partir do código e só foi homologado no Windows 11. Na primeira sessão o motor baixa os modelos de voz (≈30 MB com o padrão CAM++, sha256 verificado) para a pasta de dados do app.
+> Ainda não há instalador: o app roda a partir do código e só foi homologado no Windows 11. Na primeira sessão o motor baixa os modelos de voz (≈30 MB com o padrão CAM++) e o de transcrição (≈490 MB do Parakeet), com sha256 verificado, para a pasta de dados do app.
 
 ## Numa live
 
@@ -96,25 +96,34 @@ flowchart LR
   SRC([link · arquivo · áudio do sistema · microfone]) --> SOURCE
   subgraph ENGINE [motor de voz · processo separado]
     SOURCE[source.rs<br/>yt-dlp + ffmpeg] --> VAD[VAD silero]
-    VAD --> DIAR[diarize.rs<br/>CAM++ → quem fala]
+    VAD --> GATE[gate.rs<br/>corte no piso de ruído]
+    GATE --> DIAR[diarize.rs<br/>CAM++ → quem fala]
+    DIAR --> STT[asr.rs<br/>Parakeet → texto]
+    FACES --> GC[captions.rs<br/>legenda com nome]
     SOURCE --> FACES[video.rs + faces.rs<br/>fotos do vídeo]
   end
-  DIAR -->|JSONL · sidecar.rs| SESSION[session.ts]
+  STT -->|JSONL · sidecar.rs| SESSION[session.ts]
   FACES --> SESSION
-  SESSION --> ASR[transcribe.ts<br/>Whisper]
-  ASR --> ANALYZE[analyze.ts<br/>afirmações e falácias]
-  ANALYZE --> SEARCH[search.ts<br/>notícias + web]
+  GC --> SESSION
+  SESSION -.->|opcional| ASR[transcribe.ts<br/>Whisper por HTTP]
+  SESSION --> ANALYZE[analyze.ts<br/>afirmações e falácias]
+  ANALYZE --> REPEAT[repeats.ts<br/>já checada?]
+  REPEAT --> SEARCH[search.ts<br/>notícias + web]
   SEARCH --> JUDGE[factcheck.ts<br/>veredito com fontes]
   JUDGE --> SCORE[score.ts<br/>placar e coroa]
   SESSION --> DB[(treta.sqlite)]
 ```
 
 - **Motor em processo separado.** Com pouca memória o onnxruntime aborta o processo inteiro; cai o motor, não a janela, e a transcrição até ali fica. Só um motor roda por vez, mesmo com cliques repetidos em Iniciar.
+- **Transcrição no motor.** Parakeet TDT 0.6B v3 (int8, CPU) transcreve cada trecho já separado por voz. Por ser um transducer, cada palavra fica presa a um pedaço de áudio, e vinheta, aplauso e ruído saem vazios em vez de legenda inventada. Nos vídeos de teste errou 4 a 16% das palavras, contra 10 a 38% do Whisper turbo, e transcreveu de 5 a 15 vezes mais rápido na CPU.
+- **Corte no piso de ruído.** Com ruído constante (áudio de TV, música de fundo) o VAD não acha silêncio e entrega trechos de 12 s com várias pessoas. O motor mede o piso de ruído de cada trecho e corta nas pausas que ficam nesse piso, a mesma regra que o Mika usa antes de transcrever.
 - **Prazo em cada chamada.** Transcrição (60 s), LLM (90 s), busca (45 s) e nomes (120 s) têm limite próprio: provedor travado vira erro visível, não fila parada.
 - **Citação conferida.** O LLM devolve o trecho citado e o app o procura no texto original: afirmação que não bate com o que foi dito e falácia sem trecho literal são descartadas.
 - **Juiz cego e fontes variadas.** O juiz não recebe o nome de quem falou. Cada afirmação gera duas buscas, uma da alegação e outra da fonte oficial ou primária sem repetir o número; páginas repetidas e mais de dois itens do mesmo veículo são descartados, e fontes oficiais vêm primeiro. Veredito sem fonte citada vira "sem evidência".
 - **Incerteza não pontua.** Duas vozes juntas, quem chama o próprio nome e voz com menos de 10 s de fala ficam marcadas até alguém revisar.
 - **Nomes conferidos.** O palpite vem da fala (cumprimentos, quem é chamado antes de responder) e é checado: quem chama "Helena" pelo nome não pode ser a Helena.
+- **Nome na legenda da tela.** Ao tirar a foto, o motor também envia a faixa de baixo do quadro quando ela parece ter texto. O LLM (precisa aceitar imagens) lê o nome da tarja, e a voz só fica com esse nome quando duas leituras concordam. O nome lido na tela vale mais que o deduzido da fala e nunca passa por cima do que você digitou.
+- **Afirmação repetida não é checada de novo.** Repetição literal reaproveita o veredito na hora. Com um modelo de embedding configurado, a mesma afirmação com outras palavras também reaproveita. Número diferente ou uma negação a mais nunca contam como repetição.
 - **Fotos estáveis.** O motor recorta o rosto que domina a cena durante falas longas; a foto automática só aparece com 3+ capturas, então corte de câmera não vira foto errada.
 - **Placar:** verdadeiro +2, impreciso 0, enganoso −1, sem evidência 0 (não achar fonte não é erro de quem falou), falso −3, ad hominem −2, outra falácia −1. Veredito com confiança abaixo de 50% aparece, mas não pontua. Empate vai para quem acertou mais, não para quem falou mais. O líder do duelo ganha a coroa, que cai de novo quando a liderança muda.
 
@@ -126,7 +135,9 @@ No app, tudo é escolhido em **Configurar**. Sem interface, a homologação (`pn
 |---|---|---|---|
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | LLM OpenAI-compatible | `http://localhost:11434/v1` / primeiro listado / — | `qwen3.5:9b` |
 | `LLM_REASONING` | `reasoning_effort` enviado ao LLM | `none` | `low` |
-| `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY` | transcrição OpenAI-compatible | `http://127.0.0.1:8765/v1` / primeiro listado / — | `large-v3-turbo` |
+| `ASR_BASE_URL` / `ASR_MODEL` / `ASR_API_KEY` | transcrição OpenAI-compatible; sem `ASR_BASE_URL`, ou com `ASR_MODEL=parakeet`, transcreve no motor | Parakeet no motor | `large-v3-turbo` |
+| `EMBED_MODEL` | modelo de embedding no endpoint do LLM, para achar afirmação repetida com outras palavras | vazio (só repetição literal) | `granite-embedding:278m` |
+| `READ_CAPTIONS` | `0` desliga a leitura de nomes na legenda | ligado | `0` |
 | `SEARCH` | provedor de busca | `duckduckgo` | `serper` |
 | `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` / `SERPER_API_KEY` | chaves do Google Custom Search / Serper | — | — |
 | `VOICE_MODEL` / `VOICE_THRESHOLD` | modelo de voz e limiar de agrupamento | `3dspeaker-campplus` / `0.55` | `0.6` |
@@ -140,6 +151,7 @@ pnpm homologate --file debate.mp4 --limit-seconds 300
 ```
 
 A homologação roda o mesmo pipeline do app sem interface e gera `homologation/report.md` (+ `report.json` e fotos).
+Sem live à mão, [`tools/test-videos`](tools/test-videos/README.md) gera debates fictícios com gabarito (quem fala, quando e o quê, com legenda de nome opcional) e mede a separação de vozes, a transcrição e a detecção de afirmações repetidas.
 
 ## Desenvolvimento
 
@@ -182,14 +194,15 @@ Commits seguem [Conventional Commits](https://www.conventionalcommits.org/) (`fi
 - Falácias dependem do julgamento do LLM (só entram as de confiança 70% ou mais); a pontuação por elas é a parte menos objetiva do placar.
 - O DuckDuckGo pode limitar buscas em sequência; Google Custom Search ou Serper (com chave) são mais estáveis.
 - Mesma pessoa em duas vozes acontece quando a voz muda muito (grito, microfone); use "juntar vozes".
-- Em **Áudio do sistema** e **Microfone** não há vídeo, então não há foto automática.
+- Em **Áudio do sistema** e **Microfone** não há vídeo, então não há foto automática nem nome lido da legenda.
+- O Parakeet detecta o idioma sozinho e, em trecho curto e ruidoso, às vezes escreve em inglês. O Whisper (opção de transcrição) aceita idioma fixo.
 
 ## Problemas comuns
 
 | Sintoma | Causa e saída |
 |---|---|
 | "O motor de voz caiu (0xC0000409)" | Faltou memória e o onnxruntime abortou. O motor roda em processo separado, então a transcrição fica; feche programas pesados e inicie de novo. |
-| "o provedor não respondeu a tempo" | O LLM, a transcrição ou a busca passou do prazo. Confira se o Ollama e o Whisper estão de pé; aquela fala fica sem análise e as seguintes continuam normalmente. |
+| "o provedor não respondeu a tempo" | O LLM, a transcrição ou a busca passou do prazo. Confira se o Ollama (e o Whisper, se escolhido) está de pé; aquela fala fica sem análise e as seguintes continuam normalmente. |
 | Checagens com "DuckDuckGo recusou a busca" | Limite do DuckDuckGo (o app espera e tenta de novo; as notícias seguem valendo). Para uma live longa, use Google ou Serper com chave. |
 | Onde ficam os debates salvos | `%APPDATA%\dev.juninmd.treta-aovivo\treta.sqlite` (tabelas `debates`, `speakers`, `utterances`, `claims`, `fallacies`); passe o mouse no chip "salvo" para ver o caminho. |
 | Build Rust muito lento no Windows | O antivírus escaneia `target/` e o cache de build; uma exclusão dessas pastas é decisão de quem administra a máquina. |

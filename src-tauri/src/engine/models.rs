@@ -28,13 +28,13 @@ pub const EMBEDDINGS: &[ModelSpec] = &[
         id: "wespeaker-resnet34",
         file: "wespeaker_en_voxceleb_resnet34_LM.onnx",
         url: "speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
-        sha256: "e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012",
+        sha256: "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b",
     },
     ModelSpec {
         id: "3dspeaker-campplus",
         file: "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
         url: "speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
-        sha256: "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+        sha256: "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b",
     },
     ModelSpec {
         id: "nemo-titanet-small",
@@ -62,6 +62,22 @@ fn sha256_file(path: &Path) -> Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 
+/// Downloads `url` into `tmp` without holding it in memory and returns its SHA-256.
+fn download(url: &str, tmp: &Path, timeout: std::time::Duration) -> Result<String> {
+    let mut resp = reqwest::blocking::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout)
+        .build()?
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .with_context(|| format!("download failed: {url}"))?;
+    let mut out = fs::File::create(tmp)?;
+    resp.copy_to(&mut out).with_context(|| format!("download interrupted: {url}"))?;
+    drop(out);
+    sha256_file(tmp)
+}
+
 /// Returns the verified local path, downloading the model first if needed.
 pub fn ensure(dir: &Path, spec: &ModelSpec, on_status: &mut dyn FnMut(String)) -> Result<PathBuf> {
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
@@ -71,24 +87,95 @@ pub fn ensure(dir: &Path, spec: &ModelSpec, on_status: &mut dyn FnMut(String)) -
     }
     on_status(format!("Baixando modelo de voz {}…", spec.id));
     let url = format!("{BASE}/{}", spec.url);
-    let resp = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(600))
-        .build()?
-        .get(&url)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .with_context(|| format!("download failed: {url}"))?;
-    let bytes = resp.bytes()?;
     // Per process: an engine still stopping must not write into the next one's download.
     let tmp = path.with_extension(format!("{}.part", std::process::id()));
-    fs::write(&tmp, &bytes)?;
-    let got = sha256_file(&tmp)?;
+    let got = download(&url, &tmp, std::time::Duration::from_secs(600))?;
     if got != spec.sha256 {
         let _ = fs::remove_file(&tmp);
         bail!("checksum mismatch for {}: expected {}, got {got}", spec.file, spec.sha256);
     }
     fs::rename(&tmp, &path)?;
     Ok(path)
+}
+
+/// A model shipped as a `.tar.bz2` release asset: the archive is pinned by SHA-256 and
+/// unpacked into `dir`, which must then hold every file in `files`.
+#[derive(Debug, Clone, Copy)]
+pub struct ArchiveSpec {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub dir: &'static str,
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub files: &'static [&'static str],
+}
+
+/// Speech recognition models that run inside the engine, on the CPU.
+pub const ASR_MODELS: &[ArchiveSpec] = &[
+    // NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), 25 European languages including pt, int8.
+    ArchiveSpec {
+        id: "parakeet-tdt-v3",
+        label: "Parakeet TDT 0.6B v3",
+        dir: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+        url: "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+        sha256: "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1",
+        files: &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"],
+    },
+    // Whisper large-v3-turbo (MIT), int8: the same weights as the Python server, on the CPU.
+    ArchiveSpec {
+        id: "whisper-turbo",
+        label: "Whisper large-v3-turbo",
+        dir: "sherpa-onnx-whisper-turbo",
+        url: "asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+        sha256: "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22",
+        files: &["turbo-encoder.int8.onnx", "turbo-decoder.int8.onnx", "turbo-tokens.txt"],
+    },
+];
+
+pub fn asr_model(id: &str) -> Result<ArchiveSpec> {
+    ASR_MODELS.iter().copied().find(|m| m.id == id).with_context(|| format!("unknown speech recognition model '{id}'"))
+}
+
+/// Returns the unpacked model folder, downloading and unpacking the archive first if needed.
+/// The archive hash is checked once; afterwards a complete folder is trusted (hashing
+/// hundreds of MB on every start would cost seconds).
+pub fn ensure_archive(dir: &Path, spec: &ArchiveSpec, on_status: &mut dyn FnMut(String)) -> Result<PathBuf> {
+    let target = dir.join(spec.dir);
+    let complete = |t: &Path| spec.files.iter().all(|f| t.join(f).is_file());
+    if complete(&target) {
+        return Ok(target);
+    }
+    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    on_status(format!("Baixando o modelo de transcrição {} (só na primeira vez)…", spec.label));
+    let tmp = dir.join(format!("{}.{}.part", spec.dir, std::process::id()));
+    let got = download(&format!("{BASE}/{}", spec.url), &tmp, std::time::Duration::from_secs(3600))?;
+    if got != spec.sha256 {
+        let _ = fs::remove_file(&tmp);
+        bail!("checksum mismatch for {}: expected {}, got {got}", spec.url, spec.sha256);
+    }
+    on_status(format!("Descompactando {}…", spec.label));
+    // Unpacked beside the target and renamed at the end: a crash never leaves a half folder that looks complete.
+    let staging = dir.join(format!("{}.{}.unpack", spec.dir, std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    let unpacked = unpack(&tmp, &staging);
+    let _ = fs::remove_file(&tmp);
+    unpacked?;
+    let inner = staging.join(spec.dir);
+    if !complete(&inner) {
+        let _ = fs::remove_dir_all(&staging);
+        bail!("archive {} does not contain {:?}", spec.url, spec.files);
+    }
+    let _ = fs::remove_dir_all(&target);
+    fs::rename(&inner, &target)?;
+    let _ = fs::remove_dir_all(&staging);
+    Ok(target)
+}
+
+fn unpack(archive: &Path, into: &Path) -> Result<()> {
+    let file = fs::File::open(archive)?;
+    let mut tar = tar::Archive::new(bzip2::read::BzDecoder::new(std::io::BufReader::new(file)));
+    // `unpack` refuses entries that would land outside `into` (absolute paths, `..`).
+    tar.unpack(into).with_context(|| format!("cannot unpack {}", archive.display()))
 }
 
 #[cfg(test)]
@@ -106,6 +193,11 @@ mod tests {
             assert!(m.sha256.chars().all(|c| c.is_ascii_hexdigit()));
         }
         assert!(embedding("nope").is_err());
+        for m in ASR_MODELS {
+            assert_eq!(m.sha256.len(), 64);
+            assert!(m.url.ends_with(".tar.bz2") && m.url.contains(m.dir) && !m.files.is_empty());
+        }
+        assert!(asr_model("parakeet-tdt-v3").is_ok() && asr_model("nope").is_err());
     }
 
     #[test]

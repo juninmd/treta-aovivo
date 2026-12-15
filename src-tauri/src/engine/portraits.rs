@@ -3,7 +3,7 @@
 
 use super::source::SourceSpec;
 use super::faces::FacePlanner;
-use super::{faces, video, EngineEvent, SharedClusters};
+use super::{captions, faces, video, EngineEvent, SharedClusters};
 use std::cell::RefCell;
 use anyhow::anyhow;
 use std::sync::atomic::AtomicU64;
@@ -12,6 +12,7 @@ use std::sync::Arc;
 pub(super) enum FaceMsg {
     Unavailable(String),
     Shot { speaker: usize, t: f64, portrait: faces::Portrait },
+    Caption { speaker: usize, t: f64, image: String },
 }
 
 pub(super) type FaceChannels = (Option<std::sync::mpsc::Sender<(usize, f64)>>, Option<std::sync::mpsc::Receiver<FaceMsg>>);
@@ -34,12 +35,21 @@ pub(super) fn spawn_face_worker(spec: SourceSpec, audio_clock: Arc<AtomicU64>) -
                 return;
             }
         };
+        let mut captions: std::collections::HashMap<usize, u32> = Default::default();
         for (speaker, t) in job_rx {
             if grabber.exhausted() {
                 let _ = res_tx.send(FaceMsg::Unavailable("a fonte não tem vídeo".into()));
                 return;
             }
-            match grabber.grab(t) {
+            let Some(rgb) = grabber.frame(t) else { continue };
+            let sent = captions.entry(speaker).or_default();
+            if *sent < captions::PER_SPEAKER
+                && let Ok(Some(image)) = captions::caption_strip(&rgb)
+            {
+                *sent += 1;
+                let _ = res_tx.send(FaceMsg::Caption { speaker, t, image });
+            }
+            match grabber.portrait_from_rgb(rgb) {
                 Ok(Some(portrait)) => {
                     let _ = res_tx.send(FaceMsg::Shot { speaker, t, portrait });
                 }
@@ -59,6 +69,10 @@ pub(super) fn emit_face(msg: FaceMsg, planner: &RefCell<FacePlanner>, clusters: 
             planner.borrow_mut().record_found(speaker);
             let speaker = clusters.lock().expect("clusters lock").resolve(speaker);
             emit(EngineEvent::Face { speaker, t, portrait });
+        }
+        FaceMsg::Caption { speaker, t, image } => {
+            let speaker = clusters.lock().expect("clusters lock").resolve(speaker);
+            emit(EngineEvent::Caption { speaker, t, image });
         }
     }
 }

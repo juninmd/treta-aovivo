@@ -1,6 +1,7 @@
 import type { LanguageModel } from "ai";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createDebateSession, todayISO } from "../core/pipeline";
+import { engineAsrModel } from "../core/providers";
 import type { DebateSession, SessionState } from "../core/session";
 import { checkTools, httpFetch, mergeVoices, startEngine, stopEngine } from "../platform/tauri";
 import { loadSettings, participantList, saveSettings, searchSettings, type Settings } from "./settings";
@@ -37,7 +38,8 @@ export function useDebate() {
   const start = useCallback(async () => {
     if (!settings) return;
     setProblem(null);
-    if (!settings.llm.model || !settings.asr.model) {
+    const engineAsr = engineAsrModel(settings.asr);
+    if (!settings.llm.model || (!engineAsr && !settings.asr.model)) {
       setProblem("Escolha o modelo de LLM e o de transcrição em Configurar.");
       return;
     }
@@ -48,12 +50,12 @@ export function useDebate() {
     }
     try {
       const created = createDebateSession(
-        { llm: settings.llm, asr: settings.asr, search: searchSettings(settings.search), today: todayISO(), participants: participantList(settings.participants) },
+        { llm: settings.llm, asr: settings.asr, search: searchSettings(settings.search), today: todayISO(), participants: participantList(settings.participants), embedModel: settings.embedModel, readCaptions: settings.readCaptions },
         httpFetch,
       );
       setSession(created.session);
       setLlm(created.llm);
-      await startEngine(src, settings.voice, (ev) => created.session.handle(ev));
+      await startEngine(src, { ...settings.voice, asrModel: engineAsr ?? "", asrLanguage: settings.asr.language }, (ev) => created.session.handle(ev));
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
