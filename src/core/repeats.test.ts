@@ -28,6 +28,11 @@ describe("RepeatFinder", () => {
     const noConfirm = new RepeatFinder(topicEmbed, undefined, 0.5);
     await noConfirm.find("c1", "A inflação passou de 15% no ano passado.");
     expect(await noConfirm.find("c2", "No ano passado a inflação foi acima de 15%")).toBeUndefined();
+    // The closest candidate rejected, the next one confirmed.
+    const second = new RepeatFinder(topicEmbed, confirm, 0.9);
+    await second.find("c1", "A inflação passou de 15% no ano passado.");
+    await second.find("c2", "A inflação de alimentos passou de 15% no ano passado.");
+    expect(await second.find("c3", "Os alimentos: inflação acima de 15% no ano passado")).toBe("c2");
     const failing = new RepeatFinder(topicEmbed, async () => Promise.reject(new Error("timeout")), 0.5);
     await failing.find("c1", "A inflação passou de 15% no ano passado.");
     expect(await failing.find("c2", "No ano passado a inflação foi acima de 15%")).toBeUndefined();

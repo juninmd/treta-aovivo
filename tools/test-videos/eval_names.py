@@ -16,8 +16,10 @@ def score(truth_path, report_path):
     ok = 0
     utts = report["utterances"]
     for u in utts:
-        who = max(truth, key=lambda t: max(0.0, min(u["end"], t["end"]) - max(u["start"], t["start"])))
-        ok += names.get(u["speaker"]) == who["name"]
+        overlap = lambda t: max(0.0, min(u["end"], t["end"]) - max(u["start"], t["start"]))
+        who = max(truth, key=overlap, default=None)
+        # Speech the script does not have (e.g. noise turned into text) has no right name.
+        ok += bool(who and overlap(who) > 0 and names.get(u["speaker"]) == who["name"])
     return {"falas_ok": f"{ok}/{len(utts)}", "vozes": names}
 
 
