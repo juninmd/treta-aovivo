@@ -14,6 +14,9 @@ export interface VoiceConfig {
   threshold: number;
   maxSpeakers: number;
   captureFaces: boolean;
+  /** In-engine recognizer (`engineAsrModel`); empty or absent leaves transcription to the ASR endpoint. */
+  asrModel?: string;
+  asrLanguage?: string;
 }
 
 /** HTTP through the Rust side: no CORS, so local Ollama/LiteLLM work without extra flags. */

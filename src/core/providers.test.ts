@@ -1,6 +1,6 @@
 import { generateText } from "ai";
 import { describe, expect, it } from "vitest";
-import { languageModel, type Endpoint } from "./providers";
+import { engineAsrModel, languageModel, type Endpoint } from "./providers";
 
 async function sentBody(ep: Endpoint): Promise<Record<string, unknown>> {
   let body: Record<string, unknown> = {};
@@ -23,5 +23,12 @@ describe("reasoning effort", () => {
   it("leaves hosted providers alone unless asked (OpenAI rejects the field on non-reasoning models)", async () => {
     expect((await sentBody({ preset: "openai", baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "k" })).reasoning_effort).toBeUndefined();
     expect((await sentBody({ preset: "openrouter", baseURL: "https://openrouter.ai/api/v1", model: "m", reasoning: "low" })).reasoning_effort).toBe("low");
+  });
+});
+
+describe("engineAsrModel", () => {
+  it("maps only in-engine presets to an engine model", () => {
+    expect(engineAsrModel({ preset: "parakeet" })).toBe("parakeet-tdt-v3");
+    expect(engineAsrModel({ preset: "whisperLocal" })).toBeUndefined();
   });
 });

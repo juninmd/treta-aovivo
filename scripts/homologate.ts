@@ -5,6 +5,7 @@
  *
  *   pnpm homologate [--url <link>] [--file <path>] [--speed 2] [--limit-seconds 0]
  * Env: LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, LLM_REASONING (default none), ASR_BASE_URL, ASR_MODEL, ASR_API_KEY,
+ *      (ASR_MODEL=parakeet, or no ASR_BASE_URL, transcribes inside the engine like the app's default),
  *      SEARCH=duckduckgo|google|serper, GOOGLE_API_KEY, GOOGLE_CSE_ID, SERPER_API_KEY, PARTICIPANTS ("A; B")
  */
 import { spawn } from "node:child_process";
@@ -54,15 +55,19 @@ async function main() {
   const llmURL = process.env.LLM_BASE_URL ?? "http://localhost:11434/v1";
   const asrURL = process.env.ASR_BASE_URL ?? "http://127.0.0.1:8765/v1";
   const llmModel = await pickModel(llmURL, process.env.LLM_API_KEY, process.env.LLM_MODEL, "LLM");
-  const asrModel = await pickModel(asrURL, process.env.ASR_API_KEY, process.env.ASR_MODEL, "transcrição");
+  // Same default as the app: Parakeet inside the engine unless a transcription endpoint is given.
+  const inEngine = process.env.ASR_MODEL === "parakeet" || (!process.env.ASR_BASE_URL && !process.env.ASR_MODEL);
+  const asrModel = inEngine ? "parakeet-tdt-v3 (no motor)" : await pickModel(asrURL, process.env.ASR_API_KEY, process.env.ASR_MODEL, "transcrição");
   console.log(`LLM ${llmModel} @ ${llmURL} | ASR ${asrModel} @ ${asrURL} | busca ${searchFromEnv().provider}`);
 
   const { session, llm } = createDebateSession(
     {
       llm: { preset: "custom", baseURL: llmURL, model: llmModel, apiKey: process.env.LLM_API_KEY, reasoning: (process.env.LLM_REASONING as Reasoning | undefined) ?? "none" },
-      asr: { preset: "custom", baseURL: asrURL, model: asrModel, apiKey: process.env.ASR_API_KEY, language: "pt" },
+      asr: inEngine ? { preset: "parakeet", baseURL: "", model: "", language: "pt" } : { preset: "custom", baseURL: asrURL, model: asrModel, apiKey: process.env.ASR_API_KEY, language: "pt" },
       search: searchFromEnv(),
       today: todayISO(),
+      embedModel: process.env.EMBED_MODEL,
+      readCaptions: process.env.READ_CAPTIONS !== "0",
       participants: (process.env.PARTICIPANTS ?? "").split(/[;,]/).map((p) => p.trim()).filter(Boolean),
     },
     fetch,
@@ -71,7 +76,7 @@ async function main() {
   const exe = ["release", "debug"].map((p) => join(root, "src-tauri", "target", p, "treta-engine.exe")).find(existsSync)
     ?? join(root, "src-tauri", "target", "debug", "treta-engine");
   const source = file ? ["--file", file] : ["--url", url];
-  const voiceArgs = ["--voice-model", process.env.VOICE_MODEL ?? "3dspeaker-campplus", "--threshold", process.env.VOICE_THRESHOLD ?? "0.55"];
+  const voiceArgs = ["--voice-model", process.env.VOICE_MODEL ?? "3dspeaker-campplus", "--threshold", process.env.VOICE_THRESHOLD ?? "0.55", ...(inEngine ? ["--asr", "parakeet-tdt-v3"] : [])];
   const engine = spawn(exe, [...source, "--speed", speed, "--models", join(root, "models"), ...voiceArgs], { stdio: ["ignore", "pipe", "pipe"] });
   engine.stderr.on("data", (d) => process.stderr.write(`[engine] ${d}`));
 

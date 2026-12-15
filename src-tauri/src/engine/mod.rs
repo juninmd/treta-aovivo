@@ -2,8 +2,11 @@
 //! Transcription and analysis happen in the frontend (AI SDK); this module only
 //! answers "who spoke when" and hands out the clip audio.
 
+pub mod asr;
+pub mod captions;
 pub mod cluster;
 mod diarize;
+pub mod gate;
 pub mod faces;
 pub mod models;
 mod portraits;
@@ -34,8 +37,22 @@ pub enum EngineEvent {
     Status { message: String },
     Started { source: String },
     Activity { t: f64, speaking: bool, level: f32 },
-    Segment { id: u64, speaker: usize, start: f64, end: f64, similarity: f32, new_speaker: bool, overlap: bool, audio: Option<String> },
+    Segment {
+        id: u64,
+        speaker: usize,
+        start: f64,
+        end: f64,
+        similarity: f32,
+        new_speaker: bool,
+        overlap: bool,
+        audio: Option<String>,
+        /// Transcript from the in-engine recognizer; absent when the app transcribes over HTTP.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
     Face { speaker: usize, t: f64, portrait: faces::Portrait },
+    /// Bottom of a frame taken while `speaker` talked that seems to hold text (a name caption).
+    Caption { speaker: usize, t: f64, image: String },
     Error { message: String },
     Ended { t: f64 },
 }
@@ -52,6 +69,11 @@ pub struct EngineConfig {
     pub window: f32,
     pub include_audio: bool,
     pub capture_faces: bool,
+    /// In-engine speech recognition model (`models::ASR_MODELS`); empty leaves it to the app.
+    pub asr_model: String,
+    pub asr_language: String,
+    /// Split VAD segments at pauses over the segment's own noise floor (`gate`).
+    pub noise_gate: bool,
 }
 
 impl Default for EngineConfig {
@@ -66,6 +88,9 @@ impl Default for EngineConfig {
             window: 1.5,
             include_audio: true,
             capture_faces: true,
+            asr_model: String::new(),
+            asr_language: "pt".into(),
+            noise_gate: true,
         }
     }
 }
@@ -123,6 +148,10 @@ pub fn run(spec: SourceSpec, cfg: EngineConfig, models_dir: PathBuf, session: &S
         60.0,
     )
     .ok_or_else(|| anyhow!("failed to load VAD model"))?;
+    let transcriber = match cfg.asr_model.trim() {
+        "" => None,
+        id => Some(asr::Transcriber::load(&models_dir, id, &cfg.asr_language, &mut status)?),
+    };
     let diarizer = diarize::Diarizer { prof: diarize::Counters::default(), extractor, clusters: session.clusters.clone(), window: cfg.window };
 
     // Samples consumed so far; the video decode for portraits stays in step with it.
@@ -151,7 +180,16 @@ pub fn run(spec: SourceSpec, cfg: EngineConfig, models_dir: PathBuf, session: &S
             let base = seg.start().max(0) as usize;
             let samples = seg.samples().to_vec();
             vad.pop();
-            for run in diarizer.split(&samples) {
+            // Only a segment the VAD had to cut at its cap never found silence (noise, music).
+            let capped = samples.len() as f32 >= cfg.max_segment * 0.95 * sr as f32;
+            let spans = match cfg.noise_gate && capped {
+                true => gate::speech_spans(&samples, cfg.min_silence),
+                false => vec![(0, samples.len())],
+            };
+            let runs = spans.into_iter().flat_map(|(a, b)| {
+                diarizer.split(&samples[a..b]).into_iter().map(move |r| diarize::Run { start: r.start + a, end: r.end + a, ..r })
+            });
+            for run in diarize::join_same_speaker(runs.collect()) {
                 seg_id += 1;
                 let (start, end) = ((base + run.start) as f64 / sr, (base + run.end) as f64 / sr);
                 if let Some(jobs) = &face_jobs {
@@ -163,6 +201,10 @@ pub fn run(spec: SourceSpec, cfg: EngineConfig, models_dir: PathBuf, session: &S
                 let audio = cfg
                     .include_audio
                     .then(|| base64::engine::general_purpose::STANDARD.encode(wav::encode_mono_16bit(&samples[run.start..run.end], PROCESS_RATE)));
+                let text = transcriber.as_ref().map(|t| {
+                    let _t = diarize::Prof::start(&diarizer.prof.asr);
+                    t.transcribe(&samples[run.start..run.end])
+                });
                 emit(EngineEvent::Segment {
                     id: seg_id,
                     speaker: run.speaker,
@@ -172,6 +214,7 @@ pub fn run(spec: SourceSpec, cfg: EngineConfig, models_dir: PathBuf, session: &S
                     new_speaker: run.is_new,
                     overlap: run.overlap,
                     audio,
+                    text,
                 });
             }
         }
@@ -234,8 +277,15 @@ pub fn run(spec: SourceSpec, cfg: EngineConfig, models_dir: PathBuf, session: &S
         emit(EngineEvent::Error { message: err });
     }
     if std::env::var_os("TRETA_PROFILE").is_some() {
-        let ((et, en), (vt, vn)) = (diarizer.prof.embed.get(), diarizer.prof.vad.get());
-        eprintln!("profile: embed {en} calls {:.1}s (avg {:.0} ms) | vad {vn} calls {:.1}s", et as f64 / 1e6, et as f64 / 1e3 / en.max(1) as f64, vt as f64 / 1e6);
+        let ((et, en), (vt, vn), (at, an)) = (diarizer.prof.embed.get(), diarizer.prof.vad.get(), diarizer.prof.asr.get());
+        eprintln!(
+            "profile: embed {en} calls {:.1}s (avg {:.0} ms) | vad {vn} calls {:.1}s | asr {an} calls {:.1}s (avg {:.0} ms)",
+            et as f64 / 1e6,
+            et as f64 / 1e3 / en.max(1) as f64,
+            vt as f64 / 1e6,
+            at as f64 / 1e6,
+            at as f64 / 1e3 / an.max(1) as f64
+        );
     }
     emit(EngineEvent::Ended { t: consumed as f64 / sr });
     Ok(())

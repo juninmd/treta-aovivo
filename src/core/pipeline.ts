@@ -1,8 +1,8 @@
-import type { LanguageModel } from "ai";
+import { embed, type LanguageModel } from "ai";
 import { analyzeUtterance } from "./analyze";
 import { judgeClaim } from "./factcheck";
-import { suggestSpeakerNames } from "./names";
-import { languageModel, transcriptionModel, type Endpoint, type FetchFn } from "./providers";
+import { readCaptionName, suggestSpeakerNames } from "./names";
+import { embeddingModel, engineAsrModel, languageModel, transcriptionModel, type Endpoint, type FetchFn } from "./providers";
 import { createSearch, type SearchSettings } from "./search";
 import { DebateSession, type SessionOptions } from "./session";
 import { transcribeClip } from "./transcribe";
@@ -12,6 +12,10 @@ export interface PipelineConfig {
   asr: Endpoint & { language: string };
   search: SearchSettings;
   today: string;
+  /** Embedding model on the LLM endpoint; empty skips paraphrase detection of repeated claims. */
+  embedModel?: string;
+  /** Ask the LLM (it must accept images) to read name captions on screen. */
+  readCaptions?: boolean;
   /** Names the user expects in the debate; steers speaker naming. */
   participants?: string[];
 }
@@ -34,15 +38,22 @@ export function createDebateSession(
   limits: CallLimits = CALL_LIMITS,
 ): { session: DebateSession; llm: LanguageModel } {
   const llm = languageModel(cfg.llm, fetchFn);
-  const asr = transcriptionModel(cfg.asr, fetchFn);
+  // The engine sends the text with each segment: no transcription endpoint to call.
+  const asr = engineAsrModel(cfg.asr) ? undefined : transcriptionModel(cfg.asr, fetchFn);
   const search = createSearch(cfg.search, fetchFn);
+  const embedder = cfg.embedModel?.trim() ? embeddingModel({ ...cfg.llm, model: cfg.embedModel.trim() }, fetchFn) : undefined;
   const session = new DebateSession(
     {
       today: cfg.today,
-      transcribe: (clip, prompt) => transcribeClip(asr, clip, { language: cfg.asr.language, prompt, abortSignal: AbortSignal.timeout(limits.asrMs) }),
+      transcribe: (clip, prompt) => {
+        if (!asr) return Promise.reject(new Error("o motor de voz não enviou o texto do trecho"));
+        return transcribeClip(asr, clip, { language: cfg.asr.language, prompt, abortSignal: AbortSignal.timeout(limits.asrMs) });
+      },
       analyze: (input) => analyzeUtterance(llm, input, AbortSignal.timeout(limits.llmMs)),
       search: (q) => search.search(q, AbortSignal.timeout(limits.searchMs)),
       judge: (input) => judgeClaim(llm, input, AbortSignal.timeout(limits.llmMs)),
+      embed: embedder ? async (value) => (await embed({ model: embedder, value, maxRetries: 1, abortSignal: AbortSignal.timeout(limits.searchMs) })).embedding : undefined,
+      readCaption: cfg.readCaptions ? (image) => readCaptionName(llm, image, AbortSignal.timeout(limits.llmMs)) : undefined,
       suggestNames: (utterances, ids) => suggestSpeakerNames(llm, utterances, ids, cfg.participants, AbortSignal.timeout(limits.namesMs)),
     },
     { nameAfterTurns: 8, ...opts },

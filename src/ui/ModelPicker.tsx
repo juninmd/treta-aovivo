@@ -1,6 +1,6 @@
 import { Button } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
-import { defaultReasoning, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
+import { defaultReasoning, engineAsrModel, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import { httpFetch } from "../platform/tauri";
 import { count } from "./common";
 
@@ -28,7 +28,10 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
   const [status, setStatus] = useState("");
   const id = legend.replace(/\W+/g, "-").toLowerCase();
 
+  const inEngine = !!engineAsrModel(value);
+
   async function refresh(ep = value) {
+    if (engineAsrModel(ep)) return setStatus("");
     if (!ep.baseURL) return setStatus("Informe a base URL.");
     const request = ++latestRequest.current;
     setStatus("Lendo modelos…");
@@ -67,6 +70,10 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
           {presets.map((p) => <option key={p} value={p}>{PRESETS[p].label}</option>)}
         </select>
       </label>
+      {inEngine ? (
+        <p className="hint wide">Transcreve dentro do app, na CPU, sem servidor nem GPU. Na primeira sessão baixa o modelo (cerca de 490 MB, sha256 conferido).</p>
+      ) : (
+      <>
       <label>
         API key
         <input id={`${id}-key`} type="password" autoComplete="off" value={value.apiKey ?? ""} placeholder={PRESETS[value.preset].needsKey ? "obrigatória" : "opcional"} onChange={(e) => onChange({ ...value, apiKey: e.target.value })} />
@@ -89,6 +96,8 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
         </label>
         <Button size="xs" appearance="outline" onClick={() => void refresh()}>Atualizar lista</Button>
       </div>
+      </>
+      )}
       {reasoning && (
         <label className="wide">
           Raciocínio (reasoning_effort)
