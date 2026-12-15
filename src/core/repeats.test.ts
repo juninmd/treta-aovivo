@@ -4,6 +4,8 @@ import { DebateSession, type SessionDeps } from "./session";
 
 /** Fake embedding: texts sharing a topic word point the same way. */
 const topicEmbed = async (text: string) => ["inflação", "capital", "lua"].map((w) => (text.toLowerCase().includes(w) ? 1 : 0.01));
+/** Fake confirmation: rejects a narrower scope ("de alimentos"), as the LLM does. */
+const confirm = async (a: string, b: string) => a.includes("alimentos") === b.includes("alimentos");
 
 describe("RepeatFinder", () => {
   it("finds exact rewording without a model and paraphrases with one", async () => {
@@ -12,14 +14,27 @@ describe("RepeatFinder", () => {
     expect(await plain.find("c2", "a inflação passou de 15% no ano passado")).toBe("c1");
     expect(await plain.find("c3", "No ano passado a inflação foi acima de 15%")).toBeUndefined();
 
-    const semantic = new RepeatFinder(topicEmbed, 0.9);
+    const semantic = new RepeatFinder(topicEmbed, confirm, 0.9);
     await semantic.find("c1", "A inflação passou de 15% no ano passado.");
     expect(await semantic.find("c2", "No ano passado a inflação foi acima de 15%")).toBe("c1");
     expect(await semantic.find("c3", "A capital do Brasil é o Rio de Janeiro")).toBeUndefined();
   });
 
+  it("merges a paraphrase only when the confirmation agrees", async () => {
+    // Embeddings alone put a narrower claim right next to the broad one (eval_repeats.ts: 0.94).
+    const f = new RepeatFinder(topicEmbed, confirm, 0.9);
+    await f.find("c1", "A inflação passou de 15% no ano passado.");
+    expect(await f.find("c2", "A inflação de alimentos passou de 15% no ano passado.")).toBeUndefined();
+    const noConfirm = new RepeatFinder(topicEmbed, undefined, 0.5);
+    await noConfirm.find("c1", "A inflação passou de 15% no ano passado.");
+    expect(await noConfirm.find("c2", "No ano passado a inflação foi acima de 15%")).toBeUndefined();
+    const failing = new RepeatFinder(topicEmbed, async () => Promise.reject(new Error("timeout")), 0.5);
+    await failing.find("c1", "A inflação passou de 15% no ano passado.");
+    expect(await failing.find("c2", "No ano passado a inflação foi acima de 15%")).toBeUndefined();
+  });
+
   it("never merges claims with other numbers or an added negation", async () => {
-    const f = new RepeatFinder(topicEmbed, 0.5);
+    const f = new RepeatFinder(topicEmbed, confirm, 0.5);
     await f.find("c1", "A inflação passou de 15% no ano passado.");
     expect(await f.find("c2", "A inflação passou de 5% no ano passado.")).toBeUndefined();
     expect(await f.find("c3", "A inflação não passou de 15% no ano passado.")).toBeUndefined();
@@ -28,7 +43,7 @@ describe("RepeatFinder", () => {
   });
 
   it("checks again when the embedding fails", async () => {
-    const f = new RepeatFinder(async () => Promise.reject(new Error("offline")), 0.5);
+    const f = new RepeatFinder(async () => Promise.reject(new Error("offline")), confirm, 0.5);
     await f.find("c1", "A inflação passou de 15%.");
     expect(await f.find("c2", "Inflação acima de 15%")).toBeUndefined();
   });
@@ -48,6 +63,7 @@ describe("repeated claims in a session", () => {
       },
       judge: async (i) => ({ verdict: "falso", explanation: "IPCA foi 4,8%", confidence: 0.9, sources: i.results }),
       embed: topicEmbed,
+      sameClaim: confirm,
     };
     const s = new DebateSession(deps, { nameAfterTurns: 0 });
     s.handle({ type: "started", source: "t" });

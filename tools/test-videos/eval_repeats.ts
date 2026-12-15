@@ -3,14 +3,15 @@
  * same claim reworded (should reuse the check) and near misses (other number, negation,
  * other subject: must be checked on their own).
  *
- *   LLM_BASE_URL=http://localhost:11434/v1 EMBED_MODEL=granite-embedding:278m pnpm tsx tools/test-videos/eval_repeats.ts
+ *   LLM_BASE_URL=http://localhost:11434/v1 EMBED_MODEL=granite-embedding:278m LLM_MODEL=qwen2.5:3b pnpm tsx tools/test-videos/eval_repeats.ts
  *
- * Without EMBED_MODEL only exact rewording is detected. Prints, per threshold, how many
- * repeats were caught (recall) and how many different claims were wrongly merged.
+ * Without EMBED_MODEL and LLM_MODEL only exact rewording is detected. Prints, per threshold,
+ * how many repeats the embedding alone would catch (recall) and how many different claims it
+ * would wrongly merge, then the shipped RepeatFinder: candidates by embedding, confirmed by the LLM.
  */
 import { cosineSimilarity, embed } from "ai";
-import { embeddingModel } from "../../src/core/providers";
-import { compatible, RepeatFinder } from "../../src/core/repeats";
+import { embeddingModel, languageModel } from "../../src/core/providers";
+import { compatible, RepeatFinder, sameClaim } from "../../src/core/repeats";
 
 type Pair = [string, string, boolean];
 
@@ -59,6 +60,10 @@ async function main() {
   const model = process.env.EMBED_MODEL;
   const baseURL = process.env.LLM_BASE_URL ?? "http://localhost:11434/v1";
   const em = model ? embeddingModel({ preset: "custom", baseURL, model, apiKey: process.env.LLM_API_KEY }) : undefined;
+  const llmModel = process.env.LLM_MODEL;
+  const llm = llmModel ? languageModel({ preset: "custom", baseURL, model: llmModel, apiKey: process.env.LLM_API_KEY, reasoning: "none" }) : undefined;
+  let confirmCalls = 0;
+  const confirm = llm ? (a: string, b: string) => (confirmCalls++, sameClaim(llm, a, b)) : undefined;
   const cache = new Map<string, number[]>();
   const vec = async (t: string) => {
     if (!cache.has(t)) cache.set(t, (await embed({ model: em!, value: t })).embedding);
@@ -66,7 +71,7 @@ async function main() {
   };
   const same = PAIRS.filter((p) => p[2]).length;
   const diff = PAIRS.length - same;
-  console.log(`${PAIRS.length} pares (${same} repetições, ${diff} afirmações diferentes) | embedding: ${model ?? "nenhum (só repetição literal)"}`);
+  console.log(`${PAIRS.length} pares (${same} repetições, ${diff} afirmações diferentes) | embedding: ${model ?? "nenhum (só repetição literal)"} | confirmação: ${llmModel ?? "nenhuma"}`);
   if (em) {
     const sims = await Promise.all(PAIRS.map(async ([a, b, rep]) => ({ a, b, rep, sim: cosineSimilarity(await vec(a), await vec(b)), ok: compatible(a, b) })));
     for (const t of [0.75, 0.8, 0.85, 0.88, 0.9, 0.92, 0.95]) {
@@ -78,16 +83,17 @@ async function main() {
     console.log(`sem a trava de números e negação, ${unguarded} pares diferentes passariam do limiar 0,85`);
   }
   // End to end through RepeatFinder at the shipped threshold, one fresh finder per pair.
+  const started = Date.now();
   let caught = 0;
   let wrong = 0;
   for (const [a, b, rep] of PAIRS) {
-    const f = new RepeatFinder(em ? vec : undefined);
+    const f = new RepeatFinder(em ? vec : undefined, confirm);
     await f.find("a", a);
     const hit = (await f.find("b", b)) === "a";
     if (hit && rep) caught++;
     if (hit && !rep) wrong++;
   }
-  console.log(`RepeatFinder (limiar padrão): ${caught}/${same} repetições reaproveitadas, ${wrong}/${diff} diferentes fundidas`);
+  console.log(`RepeatFinder (limiar padrão + confirmação): ${caught}/${same} repetições reaproveitadas, ${wrong}/${diff} diferentes fundidas | ${confirmCalls} chamadas ao LLM, ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 
 void main();
