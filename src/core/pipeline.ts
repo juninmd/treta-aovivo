@@ -3,6 +3,7 @@ import { analyzeUtterance } from "./analyze";
 import { judgeClaim } from "./factcheck";
 import { readCaptionName, suggestSpeakerNames } from "./names";
 import { embeddingModel, engineAsrModel, languageModel, transcriptionModel, type Endpoint, type FetchFn } from "./providers";
+import { sameClaim } from "./repeats";
 import { createSearch, type SearchSettings } from "./search";
 import { DebateSession, type SessionOptions } from "./session";
 import { transcribeClip } from "./transcribe";
@@ -53,6 +54,7 @@ export function createDebateSession(
       search: (q) => search.search(q, AbortSignal.timeout(limits.searchMs)),
       judge: (input) => judgeClaim(llm, input, AbortSignal.timeout(limits.llmMs)),
       embed: embedder ? async (value) => (await embed({ model: embedder, value, maxRetries: 1, abortSignal: AbortSignal.timeout(limits.searchMs) })).embedding : undefined,
+      sameClaim: embedder ? (a, b) => sameClaim(llm, a, b, AbortSignal.timeout(limits.llmMs)) : undefined,
       readCaption: cfg.readCaptions ? (image) => readCaptionName(llm, image, AbortSignal.timeout(limits.llmMs)) : undefined,
       suggestNames: (utterances, ids) => suggestSpeakerNames(llm, utterances, ids, cfg.participants, AbortSignal.timeout(limits.namesMs)),
     },

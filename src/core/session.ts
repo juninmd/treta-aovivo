@@ -4,7 +4,7 @@ import type { Judgement, JudgeInput } from "./factcheck";
 import { addressesSelf, reconcileNames } from "./attribution";
 import { cleanTranscript } from "./transcribe";
 import { createLimiter } from "./limiter";
-import { RepeatFinder, type Embed } from "./repeats";
+import { RepeatFinder, type Embed, type SameClaim } from "./repeats";
 import { diversify } from "./search";
 import { defaultName, type NameGuess } from "./names";
 import { DEFAULT_TURN_POLICY, TurnBuilder, type TurnPolicy } from "./turns";
@@ -20,6 +20,8 @@ export interface SessionDeps {
   readCaption?(image: string): Promise<string>;
   /** Text embedding; lets a reworded repeat of a checked claim reuse its check. */
   embed?: Embed;
+  /** Confirms a paraphrase found by `embed`; without it only exact rewording is reused. */
+  sameClaim?: SameClaim;
   today: string;
   clock?: () => number;
 }
@@ -115,7 +117,7 @@ export class DebateSession {
     this.analysisQueue = createLimiter(opts.analyzeConcurrency ?? 1);
     this.checkQueue = createLimiter(opts.checkConcurrency ?? 2);
     this.clock = deps.clock ?? (() => Date.now());
-    this.repeats = new RepeatFinder(deps.embed);
+    this.repeats = new RepeatFinder(deps.embed, deps.sameClaim);
   }
 
   getState = (): SessionState => this.state;
