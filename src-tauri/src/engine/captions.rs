@@ -29,7 +29,7 @@ pub fn edge_share(rgb: &[u8]) -> f32 {
     let mut edges = 0usize;
     for y in from..h {
         let row = &rgb[y * w * 3..(y + 1) * w * 3];
-        edges += row.chunks_exact(3).collect::<Vec<_>>().windows(2).filter(|p| (gray(p[0]) - gray(p[1])).abs() >= EDGE_STEP).count();
+        edges += row.as_chunks::<3>().0.windows(2).filter(|p| (gray(&p[0]) - gray(&p[1])).abs() >= EDGE_STEP).count();
     }
     edges as f32 / ((h - from) * (w - 1)) as f32
 }
