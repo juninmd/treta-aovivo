@@ -15,8 +15,8 @@ importers:
         specifier: ^3.0.90
         version: 3.0.90(zod@4.6.7)
       '@juninmd/sonido':
-        specifier: ^3.19.1
-        version: 3.19.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^3.21.0
+        version: 3.21.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.4
@@ -266,8 +266,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@juninmd/sonido@3.19.1':
-    resolution: {integrity: sha512-Xo9Mlwim9kP4DrxhCtgBBizykK6sVBYCT7STIyCrUiJ+72DQVnKXB+lH2OKrP4IwIa4HjFEC2oHe3P6YVsTaUQ==}
+  '@juninmd/sonido@3.21.0':
+    resolution: {integrity: sha512-iRxZsknh3wm1IOu+o1PNUigA7uWHdmFxqBbwuZMvyei8IyppcB76z7R7PtBSkwyWm/5upiNEu5pjYla1UrboeQ==}
     engines: {node: '>=20'}
     hasBin: true
     peerDependencies:
@@ -1066,7 +1066,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@juninmd/sonido@3.19.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@juninmd/sonido@3.21.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
