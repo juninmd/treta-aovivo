@@ -24,11 +24,15 @@ TRETA_PROFILE=1 src-tauri/target/debug/treta-engine --file out/tv/debate.mp4 --s
 python tools/test-videos/eval_diar.py out/tv/truth.json tv.jsonl
 uv run tools/test-videos/eval_asr.py out/tv/truth.json tv.jsonl tv.log
 
-# afirmações repetidas (pares rotulados; com EMBED_MODEL mede também paráfrases)
-LLM_BASE_URL=http://localhost:11434/v1 EMBED_MODEL=granite-embedding:278m pnpm tsx tools/test-videos/eval_repeats.ts
+# afirmações repetidas (pares rotulados; EMBED_MODEL acha candidatas, LLM_MODEL confirma)
+LLM_BASE_URL=http://localhost:11434/v1 EMBED_MODEL=granite-embedding:278m LLM_MODEL=qwen2.5:3b pnpm tsx tools/test-videos/eval_repeats.ts
 
 # pipeline completo (precisa de LLM e transcrição de pé)
 pnpm homologate --file out/vila-aurora/debate.mp4
+
+# nomes na tela (LLM com visão; READ_CAPTIONS=0 para comparar sem a tarja)
+LLM_MODEL=qwen2.5vl:3b pnpm homologate --file out/gc/debate.mp4 --out homologation/gc
+python tools/test-videos/eval_names.py out/gc/truth.json homologation/gc/report.json
 ```
 
 | Cenário | O que testa |
