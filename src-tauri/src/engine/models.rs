@@ -2,6 +2,7 @@
 
 use anyhow::{bail, Context, Result};
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -59,7 +60,11 @@ fn sha256_file(path: &Path) -> Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(format!("{:x}", h.finalize()))
+    // sha2 0.11 (digest 0.11) returns a hybrid-array output, which no longer implements LowerHex.
+    Ok(h.finalize().iter().fold(String::with_capacity(64), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    }))
 }
 
 /// Downloads `url` into `tmp` without holding it in memory and returns its SHA-256.
@@ -207,6 +212,17 @@ mod tests {
         let p = dir.join("x.onnx");
         fs::write(&p, b"not a model").unwrap();
         assert_ne!(sha256_file(&p).unwrap(), VAD.sha256);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_hash_is_lowercase_hex_of_sha256() {
+        let dir = std::env::temp_dir().join(format!("treta-models-hex-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("hello.txt");
+        fs::write(&p, b"hello world").unwrap();
+        // The catalogue pins lowercase hex digests, so the format must match them exactly.
+        assert_eq!(sha256_file(&p).unwrap(), "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
         let _ = fs::remove_dir_all(&dir);
     }
 }

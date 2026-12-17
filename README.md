@@ -12,7 +12,7 @@ Transcreve em tempo real, separa os falantes pela voz, checa afirmações em not
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white&labelColor=1e293b)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white&labelColor=1e293b)
 ![AI SDK 7](https://img.shields.io/badge/AI%20SDK-7-f8fafc?style=for-the-badge&logo=vercel&logoColor=white&labelColor=1e293b)
-![sherpa-onnx 2.0.0](https://img.shields.io/badge/sherpa--onnx-2.0.0-f97316?style=for-the-badge&labelColor=1e293b)
+![sherpa-onnx 2.0.4](https://img.shields.io/badge/sherpa--onnx-2.0.4-f97316?style=for-the-badge&labelColor=1e293b)
 
 [Tour](#tour) · [Rodar](#rodar) · [Numa live](#numa-live) · [Como funciona](#como-funciona) · [Configuração](#configuração) · [Desenvolvimento](#desenvolvimento) · [Limitações](#limitações) · [Problemas comuns](#problemas-comuns)
 

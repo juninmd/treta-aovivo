@@ -2,10 +2,10 @@
 # requires-python = ">=3.10,<3.13"
 # dependencies = [
 #   "faster-whisper==1.2.1",
-#   "ctranslate2==4.7.2",
+#   "ctranslate2==4.9.3",
 #   "numpy>=1.26",
 #   "nvidia-cublas-cu12==12.9.2.10; sys_platform != 'darwin'",
-#   "nvidia-cudnn-cu12==9.27.0.42; sys_platform != 'darwin'",
+#   "nvidia-cudnn-cu12==9.29.0.40; sys_platform != 'darwin'",
 # ]
 # ///
 """Local OpenAI-compatible transcription server backed by faster-whisper.

@@ -26,16 +26,16 @@ tauri-plugin-opener = "2"
 tauri-plugin-http = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sherpa-onnx = "=2.0.0"
+sherpa-onnx = "=2.0.4"
 cpal = "0.18"
-base64 = "0.22"
+base64 = "0.23"
 anyhow = "1"
 keyring = "4"
-sha2 = "0.10"
+sha2 = "0.11"
 rustface = "0.1.7"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"] }
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 tar = "0.4"
 bzip2 = "0.6"
 
