@@ -1,4 +1,5 @@
 import { Button, EmptyState, Stamp, type StampTone } from "@juninmd/sonido";
+import { memo } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { lowConfidence } from "../core/score";
 import { httpUrl } from "../core/search";
@@ -18,14 +19,16 @@ const VERDICT_TONE: Record<Verdict, StampTone> = {
 
 const stampTone = (c: Claim): StampTone => (c.status === "done" && c.verdict ? VERDICT_TONE[c.verdict] : "pending");
 
-export function Checks({ claims, speakers, focus }: { claims: Claim[]; speakers: Speaker[]; focus: string | null }) {
+export const Checks = memo(function Checks({ claims, speakers, focus }: { claims: Claim[]; speakers: Speaker[]; focus: string | null }) {
   const byId = new Map(speakers.map((s) => [s.id, s]));
   const done = claims.filter((c) => c.status === "done").length;
+  const failed = claims.filter((c) => c.status === "error").length;
+  const active = claims.length - done - failed;
   return (
     <section aria-labelledby="h-checks">
       <div className="col-title">
         <h2 id="h-checks">Checagens</h2>
-        <small>{count(done, "concluída", "concluídas")} · {claims.length - done} em andamento</small>
+        <small>{count(done, "concluída", "concluídas")} · {active} em andamento{failed ? ` · ${count(failed, "falhou", "falharam")}` : ""}</small>
       </div>
       <div className="checks">
         {!claims.length && <EmptyState title="Nenhuma checagem ainda" description="Números, valores e dados citados aparecem aqui com o veredicto e as fontes." />}
@@ -65,4 +68,4 @@ export function Checks({ claims, speakers, focus }: { claims: Claim[]; speakers:
       </div>
     </section>
   );
-}
+});

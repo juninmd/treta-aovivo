@@ -1,5 +1,5 @@
 import { Button, EmptyState, Equalizer, FilterChips } from "@juninmd/sonido";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { locateQuote } from "../core/quotes";
 import type { Claim, Fallacy, Speaker, Utterance } from "../core/types";
 import { Avatar, fmt, speakerColor } from "./common";
@@ -58,7 +58,10 @@ const UNCERTAIN = {
   "short-voice": "Voz que quase não falou, talvez parte de outra",
 } as const;
 
-export function Transcript({ speakers, utterances, claims, fallacies, speaking, running, onClaim, onReassign }: Props) {
+const NO_CLAIMS: Claim[] = [];
+const NO_FALLACIES: Fallacy[] = [];
+
+export const Transcript = memo(function Transcript({ speakers, utterances, claims, fallacies, speaking, running, onClaim, onReassign }: Props) {
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | "all">("all");
   const end = useRef<HTMLDivElement>(null);
@@ -66,6 +69,20 @@ export function Transcript({ speakers, utterances, claims, fallacies, speaking, 
   // A voice merged away or a new debate leaves no such speaker: show everyone instead of an empty feed.
   const filter = picked !== "all" && byId.has(picked) ? picked : "all";
   const shown = utterances.filter((u) => filter === "all" || u.speaker === filter);
+  const marksByUtterance = useMemo(() => {
+    const map = new Map<string, { claims: Claim[]; fallacies: Fallacy[] }>();
+    const bucket = (id: string) => {
+      let bucket = map.get(id);
+      if (!bucket) {
+        bucket = { claims: [], fallacies: [] };
+        map.set(id, bucket);
+      }
+      return bucket;
+    };
+    for (const c of claims) bucket(c.utteranceId).claims.push(c);
+    for (const f of fallacies) bucket(f.utteranceId).fallacies.push(f);
+    return map;
+  }, [claims, fallacies]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
@@ -93,6 +110,9 @@ export function Transcript({ speakers, utterances, claims, fallacies, speaking, 
         )}
         {shown.map((u) => {
           const sp = byId.get(u.speaker);
+          const marks = marksByUtterance.get(u.id);
+          const uClaims = marks?.claims ?? NO_CLAIMS;
+          const uFallacies = marks?.fallacies ?? NO_FALLACIES;
           return (
             <div key={u.id} className={`turn ${u.closed ? "" : "partial"}`} style={{ ["--c" as string]: speakerColor(u.speaker) }}>
               <div className="side">
@@ -121,7 +141,7 @@ export function Transcript({ speakers, utterances, claims, fallacies, speaking, 
                 )}
                 {u.reviewed && <span className="reviewed" title="Revisado">✓ revisado</span>}
                 {!u.closed && <Equalizer color="var(--c)" />}
-                <p>{highlight(u, claims.filter((c) => c.utteranceId === u.id), fallacies.filter((f) => f.utteranceId === u.id), onClaim)}</p>
+                <p>{highlight(u, uClaims, uFallacies, onClaim)}</p>
                 {u.uncertain && (
                   <p className="hint uncertain">
                     {UNCERTAIN[u.uncertain]} · atribuição incerta, não pontua ·{" "}
@@ -130,9 +150,9 @@ export function Transcript({ speakers, utterances, claims, fallacies, speaking, 
                     <Button variant="link" onClick={() => setReviewing(u.id)}>trocar falante</Button>
                   </p>
                 )}
-                {fallacies.some((f) => f.utteranceId === u.id) && (
+                {uFallacies.length > 0 && (
                   <div className="tags">
-                    {fallacies.filter((f) => f.utteranceId === u.id).map((f) => <span key={f.id} className="tag f" tabIndex={0} title={f.explanation} aria-label={`${f.kind}: ${f.explanation}`}>{f.kind}</span>)}
+                    {uFallacies.map((f) => <span key={f.id} className="tag f" tabIndex={0} title={f.explanation} aria-label={`${f.kind}: ${f.explanation}`}>{f.kind}</span>)}
                   </div>
                 )}
               </div>
@@ -144,4 +164,4 @@ export function Transcript({ speakers, utterances, claims, fallacies, speaking, 
       </div>
     </section>
   );
-}
+});
