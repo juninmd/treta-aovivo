@@ -1,6 +1,7 @@
 import { Button, Checkbox } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
 import type { Settings } from "../app/settings";
+import { ASR_PRESETS, CHAT_PRESETS } from "../core/providers";
 
 import { EndpointFields } from "./ModelPicker";
 
@@ -27,7 +28,7 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
     <dialog ref={ref} onClose={onClose} aria-labelledby="cfg-title">
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); onSave(draft); onClose(); }}>
         <h3 id="cfg-title">Configuração</h3>
-        <EndpointFields legend="LLM (OpenAI-compatible)" reasoning value={draft.llm} presets={["ollama", "litellm", "openrouter", "openai", "groq", "custom"]} filter={(m) => !/embed|whisper|transcri/i.test(m)} onChange={(llm) => set("llm", llm)} />
+        <EndpointFields legend="LLM (OpenAI-compatible)" reasoning value={draft.llm} presets={CHAT_PRESETS} filter={(m) => !/embed|whisper|transcri/i.test(m)} onChange={(llm) => set("llm", llm)} />
         <fieldset>
           <legend>Afirmações repetidas</legend>
           <label className="wide">
@@ -36,7 +37,7 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
           </label>
           <p className="hint">Repetição literal já reaproveita a checagem. Com um modelo de embedding, a mesma afirmação com outras palavras também reaproveita, sem nova busca. Números diferentes ou uma negação nunca contam como repetição.</p>
         </fieldset>
-        <EndpointFields legend="Transcrição" value={draft.asr} presets={["parakeet", "whisperLocal", "groq", "openai", "litellm", "custom"]} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
+        <EndpointFields legend="Transcrição" value={draft.asr} presets={ASR_PRESETS} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
         <fieldset>
           <legend>Busca na web</legend>
           <label className="wide">

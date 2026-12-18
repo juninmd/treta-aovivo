@@ -16,6 +16,10 @@ export const PRESETS = {
 } as const;
 export type PresetId = keyof typeof PRESETS;
 
+/** Presets offered by the settings dialog: chat models and speech recognition. */
+export const CHAT_PRESETS: readonly PresetId[] = ["ollama", "litellm", "openrouter", "openai", "groq", "custom"];
+export const ASR_PRESETS: readonly PresetId[] = ["parakeet", "whisperLocal", "groq", "openai", "litellm", "custom"];
+
 /** Presets transcribed by the voice engine itself, by model id (`models::ASR_MODELS` in Rust). */
 const ENGINE_ASR: Partial<Record<PresetId, string>> = { parakeet: "parakeet-tdt-v3" };
 

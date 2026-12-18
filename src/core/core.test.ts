@@ -244,4 +244,8 @@ describe("self-introduction", () => {
     expect(addressesSelf("Eu, Lula, fiz o Bolsa Família.", "Lula")).toBe(false);
     expect(addressesSelf("Lula, você fez o quê?", "Lula")).toBe(true);
   });
+  it("two-letter names are checked like any other name", () => {
+    expect(addressesSelf("Calma, Zé. Deixa eu falar.", "Zé")).toBe(true);
+    expect(addressesSelf("Boa noite, Zé.", "José")).toBe(false);
+  });
 });

@@ -38,7 +38,7 @@ export function addressesSelf(text: string, speakerName: string): boolean {
   const body = fold(text);
   return fold(speakerName)
     .split(/[^\p{L}]+/u)
-    .filter((tok) => tok.length >= 3 && !GENERIC.has(tok))
+    .filter((tok) => tok.length >= 2 && !GENERIC.has(tok))
     // "Eu, Lula, fiz…" introduces oneself; it is not someone else calling Lula.
     .some((tok) => new RegExp(`(?<!\\b(?:eu|sou)\\s*)(?:^|[,.!?;:]\\s*)${escape(tok)}\\s*(?=[,.!?;:]|$)`, "u").test(body));
 }

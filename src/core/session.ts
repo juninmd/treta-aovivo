@@ -311,7 +311,8 @@ export class DebateSession {
     this.upsertUtterance(u);
     this.closedTurns++;
     if (this.namingDue()) void this.autoName();
-    const prior = this.state.utterances.filter((x) => x.closed && x.id !== u.id).slice(-(this.opts.contextTurns ?? 4));
+    const keep = Math.max(0, this.opts.contextTurns ?? 4);
+    const prior = keep ? this.state.utterances.filter((x) => x.closed && x.id !== u.id).slice(-keep) : [];
     void this.track(
       this.analysisQueue(async () => {
         const started = this.clock();
@@ -464,11 +465,27 @@ export class DebateSession {
     if (!a || !b || from === into) return;
     this.alias.set(from, into);
     this.turns.remap(from, into);
+    const fromUser = this.namedByUser.has(from);
+    const intoUser = this.namedByUser.has(into);
+    const fromCaption = this.namedByCaption.has(from);
+    const intoCaption = this.namedByCaption.has(into);
+    // A name the user typed outranks a caption or a guess; a caption name outranks a placeholder.
+    const adopt = (fromUser && !intoUser) || (!fromUser && !intoUser && !intoCaption && fromCaption);
+    const name = adopt ? a.name : b.name;
+    if (fromUser) this.namedByUser.add(into);
+    if (fromCaption) this.namedByCaption.add(into);
+    this.namedByUser.delete(from);
+    this.namedByCaption.delete(from);
+    const fromReads = this.captionReads.get(from);
+    if (fromReads) {
+      this.captionReads.set(into, [...(this.captionReads.get(into) ?? []), ...fromReads]);
+      this.captionReads.delete(from);
+    }
     const re = <T extends { speaker: number }>(x: T): T => (x.speaker === from ? { ...x, speaker: into } : x);
     this.set({
       speakers: this.state.speakers
         .filter((s) => s.id !== from)
-        .map((s) => (s.id === into ? { ...s, talkSeconds: s.talkSeconds + a.talkSeconds, portraits: topPortraits([...s.portraits, ...a.portraits]) } : s)),
+        .map((s) => (s.id === into ? { ...s, name, talkSeconds: s.talkSeconds + a.talkSeconds, portraits: topPortraits([...s.portraits, ...a.portraits]) } : s)),
       utterances: this.state.utterances.map(re),
       claims: this.state.claims.map(re),
       fallacies: this.state.fallacies.map(re),
