@@ -133,6 +133,32 @@ describe("DebateSession", () => {
     expect(kept.slice(0, 2).map((p) => p.image)).toEqual(["s1-0.5", "s1-0.4"]);
     expect(kept.map((p) => p.faceWidth)).toEqual([...kept.map((p) => p.faceWidth)].sort((a, b) => b - a));
   });
+
+  it("merging voices named in the UI keeps the typed name and protects it", async () => {
+    let namingCalls = 0;
+    const deps = fakeDeps({ suggestNames: async () => { namingCalls++; return [{ speaker: 0, name: "Outro", evidence: "x" }]; } });
+    const s = new DebateSession(deps, { nameAfterTurns: 0 });
+    await play(s, [seg(1, 0, 0, 3, "A"), seg(2, 1, 3.2, 9, "B"), { type: "ended", t: 9 }]);
+    s.renameSpeaker(1, "Lula");
+    s.mergeSpeakers(1, 0);
+    expect(s.getState().speakers.find((x) => x.id === 0)?.name).toBe("Lula");
+    await s.suggestNamesNow();
+    expect(s.getState().speakers.find((x) => x.id === 0)?.name).toBe("Lula");
+    expect(namingCalls).toBe(0);
+  });
+});
+
+describe("analysis context window", () => {
+  it("contextTurns 0 sends no earlier turns instead of every closed turn", async () => {
+    const counts: number[] = [];
+    const base = fakeDeps();
+    const s = new DebateSession(
+      { ...base, analyze: async (input) => { counts.push(input.context.length); return { claims: [], fallacies: [] }; } },
+      { nameAfterTurns: 0, contextTurns: 0 },
+    );
+    await play(s, [seg(1, 0, 0, 3, "A"), seg(2, 1, 3.2, 9, "B"), { type: "ended", t: 9 }]);
+    expect(counts).toEqual([0, 0]);
+  });
 });
 
 describe("errText", () => {

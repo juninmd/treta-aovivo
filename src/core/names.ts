@@ -40,6 +40,9 @@ const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 export function plausibleName(name: string, transcript: string, participants: string[] = []): boolean {
   if (/^(mediador|moderador)a?$/i.test(name)) return true;
   if (/[.,;:!?"“”]/.test(name) || name.split(/\s+/).length > 4) return false;
+  // Given participants are trusted as written, including short names like "Zé".
+  const flat = (s: string) => fold(s).replace(/\s+/g, " ").trim();
+  if (participants.some((p) => flat(p) === flat(name))) return true;
   const words = (t: string) => fold(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
   const said = new Set(words(`${transcript} ${participants.join(" ")}`));
   return words(name).some((w) => said.has(w));

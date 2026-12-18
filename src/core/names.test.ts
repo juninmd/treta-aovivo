@@ -11,6 +11,7 @@ describe("plausibleName", () => {
     expect(plausibleName("Joao", transcript)).toBe(true);
     expect(plausibleName("Paulo Reis", transcript, ["Paulo Reis"])).toBe(true);
     expect(plausibleName("Mediador", transcript)).toBe(true);
+    expect(plausibleName("Zé", transcript, ["Zé"])).toBe(true);
   });
 
   it("drops a sentence returned as a name and a name nobody said", () => {

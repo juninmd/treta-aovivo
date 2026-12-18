@@ -9,7 +9,7 @@ interface Props {
   /** Shows the reasoning-effort control (chat models only). */
   reasoning?: boolean;
   value: Endpoint;
-  presets: PresetId[];
+  presets: readonly PresetId[];
   onChange: (e: Endpoint) => void;
   /** Hides models that cannot do this job (e.g. embeddings for chat). */
   filter?: (id: string) => boolean;

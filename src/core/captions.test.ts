@@ -49,6 +49,20 @@ describe("names from on-screen captions", () => {
     expect(s.getState().speakers.find((x) => x.id === 1)?.name).toBe("Helena Prado");
   });
 
+  it("keeps a caption name when its voice is merged into an unnamed one", async () => {
+    let namingCalls = 0;
+    const s = new DebateSession(
+      base({ readCaption: async () => "Helena Prado", suggestNames: async () => { namingCalls++; return [{ speaker: 0, name: "Rafael", evidence: "x" }]; } }),
+      { nameAfterTurns: 0 },
+    );
+    await run(s, [[1, "a"], [1, "b"]]);
+    s.mergeSpeakers(1, 0);
+    expect(s.getState().speakers[0].name).toBe("Helena Prado");
+    await s.suggestNamesNow();
+    expect(s.getState().speakers[0].name).toBe("Helena Prado");
+    expect(namingCalls).toBe(0);
+  });
+
   it("stops asking after the model refuses images", async () => {
     let calls = 0;
     const s = new DebateSession(base({ readCaption: async () => { calls++; throw new Error("model does not support image input"); } }), { nameAfterTurns: 0 });

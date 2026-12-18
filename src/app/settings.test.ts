@@ -26,6 +26,33 @@ describe("loadSettings", () => {
     expect(s.llm.baseURL).toBe("http://x:1/v1");
     expect(s.participants).toBe("Ana; Bia");
   });
+
+  it("repairs partial or invalid nested settings instead of breaking the app", async () => {
+    withStored(
+      JSON.stringify({
+        llm: { preset: "removed", model: 42 },
+        asr: { preset: "nope", language: 7 },
+        search: { provider: "bing" },
+        voice: { threshold: "0.9", maxSpeakers: -1, captureFaces: "yes" },
+        source: { kind: "url" },
+      }),
+    );
+    const s = await loadSettings();
+    expect(s.llm).toMatchObject({ preset: "ollama", model: "", baseURL: DEFAULT_SETTINGS.llm.baseURL });
+    expect(s.asr).toMatchObject({ preset: "parakeet", language: "pt", baseURL: "" });
+    expect(s.search.provider).toBe("duckduckgo");
+    expect(s.voice).toEqual(DEFAULT_SETTINGS.voice);
+    expect(s.source).toEqual({ kind: "url", url: "", speed: 1 });
+  });
+
+  it("keeps a valid nested source and fills only its missing fields", async () => {
+    withStored(JSON.stringify({ source: { kind: "file", path: "C:\\videos\\debate.mp4", speed: 2 } }));
+    expect((await loadSettings()).source).toEqual({ kind: "file", path: "C:\\videos\\debate.mp4", speed: 2 });
+    withStored(JSON.stringify({ source: { kind: "file" } }));
+    expect((await loadSettings()).source).toEqual({ kind: "file", path: "", speed: 1 });
+    withStored(JSON.stringify({ source: { kind: "mic" } }));
+    expect((await loadSettings()).source).toEqual({ kind: "mic" });
+  });
 });
 
 describe("saveSettings", () => {

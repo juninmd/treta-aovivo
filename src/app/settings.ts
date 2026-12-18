@@ -1,4 +1,4 @@
-import type { Endpoint } from "../core/providers";
+import { ASR_PRESETS, CHAT_PRESETS, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import type { SearchSettings } from "../core/search";
 import { secrets, type SourceSpec, type VoiceConfig } from "../platform/tauri";
 
@@ -48,23 +48,64 @@ type Stored = Omit<Settings, "llm" | "asr" | "search"> & {
   search: Pick<Settings["search"], "provider" | "googleCx">;
 };
 
+const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const text = (v: unknown, fallback: string): string => (typeof v === "string" ? v : fallback);
+
+function loadEndpoint(raw: unknown, allowed: readonly PresetId[], fallback: Endpoint): Endpoint {
+  const r = record(raw);
+  const preset = typeof r.preset === "string" && (allowed as readonly string[]).includes(r.preset) ? (r.preset as PresetId) : fallback.preset;
+  const endpoint: Endpoint = {
+    preset,
+    baseURL: text(r.baseURL, PRESETS[preset].baseURL || fallback.baseURL),
+    model: text(r.model, ""),
+  };
+  if (REASONING.includes(r.reasoning as Reasoning)) endpoint.reasoning = r.reasoning as Reasoning;
+  return endpoint;
+}
+
+function loadSource(raw: unknown): SourceSpec {
+  const r = record(raw);
+  const speed = typeof r.speed === "number" && Number.isFinite(r.speed) && r.speed >= 0.25 && r.speed <= 8 ? r.speed : 1;
+  if (r.kind === "file") return { kind: "file", path: text(r.path, ""), speed };
+  if (r.kind === "mic") return { kind: "mic" };
+  if (r.kind === "system") return { kind: "system" };
+  if (r.kind === "url") return { kind: "url", url: text(r.url, ""), speed };
+  return { ...DEFAULT_SETTINGS.source } as SourceSpec;
+}
+
+function loadVoice(raw: unknown): VoiceConfig {
+  const r = record(raw);
+  const d = DEFAULT_SETTINGS.voice;
+  const threshold = typeof r.threshold === "number" && Number.isFinite(r.threshold) && r.threshold >= 0.3 && r.threshold <= 0.9 ? r.threshold : d.threshold;
+  const maxSpeakers = typeof r.maxSpeakers === "number" && Number.isInteger(r.maxSpeakers) && r.maxSpeakers >= 2 && r.maxSpeakers <= 8 ? r.maxSpeakers : d.maxSpeakers;
+  return {
+    voiceModel: text(r.voiceModel, d.voiceModel),
+    threshold,
+    maxSpeakers,
+    captureFaces: typeof r.captureFaces === "boolean" ? r.captureFaces : d.captureFaces,
+  };
+}
+
 export async function loadSettings(): Promise<Settings> {
-  let stored: Partial<Stored> = {};
+  let stored: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
     // "null" or a non-object would throw below and lock the app out of its own settings.
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed as Partial<Stored>;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed as Record<string, unknown>;
   } catch {
     stored = {};
   }
+  const asrRaw = record(stored.asr);
+  const searchRaw = record(stored.search);
+  const provider = searchRaw.provider === "google" || searchRaw.provider === "serper" || searchRaw.provider === "duckduckgo" ? searchRaw.provider : DEFAULT_SETTINGS.search.provider;
   const s: Settings = {
-    llm: { ...DEFAULT_SETTINGS.llm, ...stored.llm },
-    asr: { ...DEFAULT_SETTINGS.asr, ...stored.asr },
-    search: { ...DEFAULT_SETTINGS.search, ...stored.search },
-    voice: { ...DEFAULT_SETTINGS.voice, ...stored.voice },
-    source: stored.source ?? DEFAULT_SETTINGS.source,
-    participants: stored.participants ?? "",
-    embedModel: typeof stored.embedModel === "string" ? stored.embedModel : "",
+    llm: loadEndpoint(stored.llm, CHAT_PRESETS, DEFAULT_SETTINGS.llm),
+    asr: { ...loadEndpoint(stored.asr, ASR_PRESETS, DEFAULT_SETTINGS.asr), language: text(asrRaw.language, DEFAULT_SETTINGS.asr.language) },
+    search: { provider, googleKey: "", googleCx: text(searchRaw.googleCx, ""), serperKey: "" },
+    voice: loadVoice(stored.voice),
+    source: loadSource(stored.source),
+    participants: text(stored.participants, ""),
+    embedModel: text(stored.embedModel, ""),
     readCaptions: typeof stored.readCaptions === "boolean" ? stored.readCaptions : DEFAULT_SETTINGS.readCaptions,
   };
   const [llmKey, asrKey, googleKey, serperKey] = await Promise.all(
