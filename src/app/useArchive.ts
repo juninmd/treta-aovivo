@@ -13,6 +13,8 @@ export function useArchive(session: DebateSession | null, source: string) {
 
   useEffect(() => {
     if (!session) return;
+    setSaved(null);
+    setError(null);
     const meta: DebateMeta = { id: crypto.randomUUID(), source, startedAt: new Date().toISOString() };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let endSaved = false;

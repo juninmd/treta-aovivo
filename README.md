@@ -158,13 +158,13 @@ Sem live à mão, [`tools/test-videos`](tools/test-videos/README.md) gera debate
 ```sh
 pnpm install                                # dependências
 pnpm typecheck                              # tipos do app e dos scripts
-pnpm test                                   # core, sessão, provedores e busca (Vitest)
+pnpm test                                   # app, core, sessão, provedores, busca e nomes (Vitest)
 pnpm build                                  # frontend em dist/
 pnpm tauri dev                              # app com hot reload
 pnpm screenshots                            # regenera .github/assets com a UI real e dados fictícios (usa Edge ou Chrome)
-cd src-tauri && cargo test --lib            # motor: clusters, sobreposição, vídeo, protocolo
-cargo clippy --all-targets -- -D warnings   # lint do motor, o mesmo da CI
-cargo test --lib -- --ignored               # exige modelos (TRETA_MODELS_DIR) e TRETA_FACE_SAMPLE
+cd src-tauri && cargo test --locked --lib   # motor: clusters, sobreposição, vídeo, protocolo
+cargo clippy --locked --all-targets -- -D warnings   # lint do motor, o mesmo da CI
+cargo test --locked --lib -- --ignored      # exige modelos (TRETA_MODELS_DIR) e TRETA_FACE_SAMPLE
 ```
 
 `treta-engine` (`src-tauri/src/bin`) é o motor em linha de comando: imprime os mesmos eventos JSONL que o app recebe.

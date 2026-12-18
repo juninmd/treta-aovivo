@@ -1,5 +1,5 @@
 import { Badge, Button, LiveBadge } from "@juninmd/sonido";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useArchive } from "./app/useArchive";
 import { useDebate } from "./app/useDebate";
 import { PRESETS } from "./core/providers";
@@ -37,18 +37,18 @@ export default function App() {
   const [focus, setFocus] = useState<string | null>(null);
   const { settings, state } = d;
   const archive = useArchive(d.session, sourceLabel(settings?.source));
+  const showClaim = useCallback((id: string) => {
+    setFocus(id);
+    document.getElementById(`chk-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => setFocus(null), 1300);
+  }, []);
+  const reassign = useCallback((id: string, speaker: number) => d.session?.reassignTurn(id, speaker), [d.session]);
 
   if (!settings) return <main className="loading">Carregando configurações…</main>;
   const src = settings.source;
   const setSource = (s: SourceSpec) => void d.updateSettings({ ...settings, source: s });
   const editingSpeaker = state.speakers.find((s) => s.id === editing) ?? null;
   const needsTools = (src.kind === "url" || src.kind === "file") && d.tools && (!d.tools.ffmpeg || (src.kind === "url" && !d.tools.ytDlp));
-
-  function showClaim(id: string) {
-    setFocus(id);
-    document.getElementById(`chk-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => setFocus(null), 1300);
-  }
 
   return (
     <>
@@ -94,7 +94,7 @@ export default function App() {
       </header>
 
       <main>
-        <Transcript speakers={state.speakers} utterances={state.utterances} claims={state.claims} fallacies={state.fallacies} speaking={state.speaking} running={d.running} onClaim={showClaim} onReassign={(id, speaker) => d.session?.reassignTurn(id, speaker)} />
+        <Transcript speakers={state.speakers} utterances={state.utterances} claims={state.claims} fallacies={state.fallacies} speaking={state.speaking} running={d.running} onClaim={showClaim} onReassign={reassign} />
         <aside>
           <Board speakers={state.speakers} claims={state.claims} fallacies={state.fallacies} onEdit={setEditing} />
           <Checks claims={state.claims} speakers={state.speakers} focus={focus} />

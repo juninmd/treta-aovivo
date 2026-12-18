@@ -16,8 +16,8 @@ function answer(schema: string | undefined, prompt: string): unknown {
     case "analise": {
       const fala = prompt.match(/<fala>([\s\S]*?)<\/fala>/)?.[1] ?? "";
       return {
-        claims: CLAIMS.filter((c) => fala.includes(c.quote)).map((c) => ({ quote: c.quote, query: c.query })),
-        fallacies: FALLACIES.filter((f) => fala.includes(f.quote)),
+        claims: CLAIMS.filter((c) => fala.includes(c.quote)).map((c) => ({ quote: c.quote, query: c.query, counterQuery: "" })),
+        fallacies: FALLACIES.filter((f) => fala.includes(f.quote)).map((f) => ({ ...f, confidence: 0.9 })),
       };
     }
     case "veredicto": {

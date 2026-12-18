@@ -1,4 +1,5 @@
 import { Badge, EmptyState } from "@juninmd/sonido";
+import { memo } from "react";
 import { scoreboard, type BoardRow } from "../core/score";
 import type { Claim, Fallacy, Speaker } from "../core/types";
 import { Avatar, count, fmt, speakerColor } from "./common";
@@ -38,7 +39,7 @@ function Duel({ a, b, byId }: { a: BoardRow; b: BoardRow; byId: Map<number, Spea
   );
 }
 
-export function Board({ speakers, claims, fallacies, onEdit }: { speakers: Speaker[]; claims: Claim[]; fallacies: Fallacy[]; onEdit: (id: number) => void }) {
+export const Board = memo(function Board({ speakers, claims, fallacies, onEdit }: { speakers: Speaker[]; claims: Claim[]; fallacies: Fallacy[]; onEdit: (id: number) => void }) {
   const rows = scoreboard(speakers, claims, fallacies);
   const byId = new Map(speakers.map((s) => [s.id, s]));
   // The duel is between the two voices that talk the most; moderators talk less.
@@ -82,4 +83,4 @@ export function Board({ speakers, claims, fallacies, onEdit }: { speakers: Speak
       </div>
     </section>
   );
-}
+});
