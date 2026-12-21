@@ -173,6 +173,19 @@ cargo test --locked --lib -- --ignored      # exige modelos (TRETA_MODELS_DIR) e
 
 Commits seguem [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `docs:`…). Correção de bug chega com um teste que falhava antes dela. A CI roda typecheck, testes e build do frontend, e clippy e testes do motor no Windows; um PR deve estar com a CI verde antes do merge.
 
+## Guardrails de CI
+
+Os workflows em `.github/workflows/` chamam os guardrails reutilizáveis de [`juninmd/base-actions`](https://github.com/juninmd/base-actions) sempre por `@main`:
+
+| Guardrail | Arquivo | Gatilhos | O que cobre |
+|---|---|---|---|
+| Validação de PR | `central-validate.yml` | `pull_request` | Typecheck, testes, build, lint e auditoria de dependências via `reusable-validate.yml@main`; `concurrency` cancela execuções antigas do mesmo PR |
+| Segurança do histórico | `central-security.yml` | `push` na `main`, `workflow_dispatch` | Gitleaks + TruffleHog no histórico git via `reusable-security-scan.yml@main` |
+| SAST | `sast.yml` | `push` na `main`/`master`, `workflow_dispatch` | TruffleHog, Trivy, Semgrep e zizmor via `reusable-sast.yml@main`; Semgrep ainda em modo relatório (`fail-semgrep: false`) |
+| Segredos fora do git | `comments-scan.yml` | `issue_comment`, `issues`, `pull_request_review`, `pull_request_review_comment`, `workflow_dispatch` | Gitleaks + TruffleHog em issues, PRs, reviews e comentários via `reusable-comments-scan.yml@main`, sem cron para poupar minutos de Actions |
+
+Os workflows declaram `permissions` mínimas no topo (`contents: read`; `issues: read` e `pull-requests: read` no `comments-scan`). Actions de terceiros usadas no `ci.yml` ficam fixadas em SHA de commit com a tag em comentário; as ações do `base-actions` ficam em `@main`. O `ci.yml` mantém `timeout-minutes` nos jobs com runner e `concurrency` nos gatilhos de `pull_request`. Não há `release-drafter` configurado: o projeto ainda não publica releases.
+
 ## Segurança
 
 | Camada | Proteção |
