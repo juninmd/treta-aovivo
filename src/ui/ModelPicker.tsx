@@ -1,6 +1,8 @@
 import { Button } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
 import { defaultReasoning, engineAsrModel, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
+import { keyIsPrivate, parseBaseURL } from "../core/endpoints";
+import { afterPause } from "../core/pause";
 import { httpFetch } from "../platform/tauri";
 import { count } from "./common";
 
@@ -30,26 +32,31 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
 
   const inEngine = !!engineAsrModel(value);
 
-  async function refresh(ep = value) {
+  async function refresh(ep = value, signal?: AbortSignal) {
     if (engineAsrModel(ep)) return setStatus("");
     if (!ep.baseURL) return setStatus("Informe a base URL.");
+    if (!parseBaseURL(ep.baseURL)) return setStatus("Complete a base URL: ela começa com http:// ou https://.");
     const request = ++latestRequest.current;
+    const withheld = ep.apiKey && !keyIsPrivate(ep.baseURL) ? "Chave não enviada: endpoint sem HTTPS. " : "";
     setStatus("Lendo modelos…");
     try {
-      const list = (await listModels(ep, httpFetch)).filter(filter);
+      const list = (await listModels(ep, httpFetch, signal)).filter(filter);
       if (request !== latestRequest.current) return; // a newer endpoint/key is being listed
       setListed({ baseURL: ep.baseURL, models: list });
-      setStatus(list.length ? `${count(list.length, "modelo", "modelos")} em ${ep.baseURL}/models` : "O endpoint não listou modelos; digite o nome.");
+      const found = list.length ? `${count(list.length, "modelo", "modelos")} em ${ep.baseURL}/models` : "O endpoint não listou modelos; digite o nome.";
+      setStatus(withheld + found);
     } catch (e) {
       if (request !== latestRequest.current) return;
       setListed({ baseURL: ep.baseURL, models: NO_MODELS });
-      setStatus(`Não consegui listar: ${e instanceof Error ? e.message : String(e)}`);
+      setStatus(`${withheld}Não consegui listar: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
   useEffect(() => {
-    // Refresh only when the endpoint itself changes, not on every model pick.
-    void refresh();
+    // Refresh only when the endpoint itself changes, not on every model pick, and only after a
+    // pause: a half-typed address may be somebody else's host, and it would receive the key.
+    latestRequest.current++; // an answer still on its way belongs to the previous endpoint
+    return afterPause((signal) => refresh(value, signal));
   }, [value.baseURL, value.apiKey]);
 
   useEffect(() => {
