@@ -1,9 +1,9 @@
 import { Button } from "@juninmd/sonido";
+import { keyIsPrivate, parseBaseURL } from "../core/endpoints";
+import { afterPause } from "../core/pause";
 import { useEffect, useRef, useState } from "react";
 import { defaultReasoning, engineAsrModel, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import { httpFetch } from "../platform/tauri";
-import { keyIsPrivate, parseBaseURL } from "../core/endpoints";
-import { afterPause } from "../core/pause";
 import { count } from "./common";
 
 interface Props {
