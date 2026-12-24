@@ -1,8 +1,9 @@
 import { Button, Checkbox } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
-import type { Settings } from "../app/settings";
+import { validateSettings, type Settings, type SettingsField } from "../app/settings";
 import { ASR_PRESETS, CHAT_PRESETS } from "../core/providers";
 
+import { FieldError, invalid } from "./common";
 import { EndpointFields } from "./ModelPicker";
 
 const VOICE_MODELS = [
@@ -14,21 +15,41 @@ const VOICE_MODELS = [
 export function SettingsDialog({ open, settings, onClose, onSave }: { open: boolean; settings: Settings; onClose: () => void; onSave: (s: Settings) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(settings);
+  // Problems show up on the first attempt to save, then follow the typing until they are fixed.
+  const [attempted, setAttempted] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDraft(settings);
+      setAttempted(false);
       ref.current?.showModal();
     } else ref.current?.close();
   }, [open, settings]);
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
+  const problems = validateSettings(draft);
+  const problem = (field: SettingsField) => (attempted ? problems.find((p) => p.field === field)?.message : undefined);
+
+  // After React marked the fields, so the first wrong one can take the focus.
+  useEffect(() => {
+    if (attempted) ref.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  }, [attempted]);
+
+  const submit = () => {
+    if (!problems.length) {
+      onSave(draft);
+      return onClose();
+    }
+    setAttempted(true);
+    ref.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  };
+
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="cfg-title">
-      <form method="dialog" onSubmit={(e) => { e.preventDefault(); onSave(draft); onClose(); }}>
+      <form method="dialog" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <h3 id="cfg-title">Configuração</h3>
-        <EndpointFields legend="LLM (OpenAI-compatible)" reasoning value={draft.llm} presets={CHAT_PRESETS} filter={(m) => !/embed|whisper|transcri/i.test(m)} onChange={(llm) => set("llm", llm)} />
+        <EndpointFields legend="LLM (OpenAI-compatible)" reasoning value={draft.llm} presets={CHAT_PRESETS} filter={(m) => !/embed|whisper|transcri/i.test(m)} urlError={problem("llm.baseURL")} onChange={(llm) => set("llm", llm)} />
         <fieldset>
           <legend>Afirmações repetidas</legend>
           <label className="wide">
@@ -37,7 +58,7 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
           </label>
           <p className="hint">Repetição literal já reaproveita a checagem. Com um modelo de embedding, a mesma afirmação com outras palavras também reaproveita, sem nova busca. Números diferentes ou uma negação nunca contam como repetição.</p>
         </fieldset>
-        <EndpointFields legend="Transcrição" value={draft.asr} presets={ASR_PRESETS} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
+        <EndpointFields legend="Transcrição" value={draft.asr} presets={ASR_PRESETS} filter={(m) => /whisper|transcri|turbo|large|medium|small/i.test(m)} urlError={problem("asr.baseURL")} onChange={(asr) => set("asr", { ...draft.asr, ...asr })} />
         <fieldset>
           <legend>Busca na web</legend>
           <label className="wide">
@@ -50,12 +71,12 @@ export function SettingsDialog({ open, settings, onClose, onSave }: { open: bool
           </label>
           {draft.search.provider === "google" && (
             <>
-              <label>API key<input id="g-key" type="password" autoComplete="off" value={draft.search.googleKey} onChange={(e) => set("search", { ...draft.search, googleKey: e.target.value })} /></label>
-              <label>Search engine ID (cx)<input id="g-cx" value={draft.search.googleCx} onChange={(e) => set("search", { ...draft.search, googleCx: e.target.value })} /></label>
+              <label>API key<input id="g-key" {...invalid("g-key", problem("search.googleKey"))} type="password" autoComplete="off" value={draft.search.googleKey} onChange={(e) => set("search", { ...draft.search, googleKey: e.target.value })} /><FieldError id="g-key" message={problem("search.googleKey")} /></label>
+              <label>Search engine ID (cx)<input id="g-cx" {...invalid("g-cx", problem("search.googleCx"))} value={draft.search.googleCx} onChange={(e) => set("search", { ...draft.search, googleCx: e.target.value })} /><FieldError id="g-cx" message={problem("search.googleCx")} /></label>
             </>
           )}
           {draft.search.provider === "serper" && (
-            <label className="wide">Serper API key<input id="serper-key" type="password" autoComplete="off" value={draft.search.serperKey} onChange={(e) => set("search", { ...draft.search, serperKey: e.target.value })} /></label>
+            <label className="wide">Serper API key<input id="serper-key" {...invalid("serper-key", problem("search.serperKey"))} type="password" autoComplete="off" value={draft.search.serperKey} onChange={(e) => set("search", { ...draft.search, serperKey: e.target.value })} /><FieldError id="serper-key" message={problem("search.serperKey")} /></label>
           )}
           <p className="hint">Chaves ficam no cofre do sistema operacional, não em arquivo.</p>
         </fieldset>

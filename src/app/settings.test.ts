@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import capability from "../../src-tauri/capabilities/default.json";
 
 vi.mock("../platform/tauri", () => ({ secrets: { get: vi.fn(async () => null), set: vi.fn(async () => {}) } }));
 
-const { DEFAULT_SETTINGS, loadSettings, saveSettings } = await import("./settings");
+const { DEFAULT_SETTINGS, loadSettings, saveSettings, validateSettings } = await import("./settings");
 const { secrets } = await import("../platform/tauri");
 
 const withStored = (raw: string | null) => {
@@ -80,5 +81,37 @@ describe("saveSettings", () => {
     await expect(saveSettings(next)).rejects.toThrow("locked");
     await saveSettings(next);
     expect(set.mock.calls).toEqual([["asr.apiKey", "k"], ["asr.apiKey", "k"]]);
+  });
+});
+
+describe("validateSettings", () => {
+  const fields = (over: { llm?: string; asr?: string; search?: Partial<typeof DEFAULT_SETTINGS.search> }) =>
+    validateSettings({
+      llm: { preset: "custom", baseURL: over.llm ?? "https://api.exemplo.com/v1", model: "m" },
+      asr: over.asr === undefined ? DEFAULT_SETTINGS.asr : { preset: "custom", baseURL: over.asr, model: "m", language: "pt" },
+      search: { ...DEFAULT_SETTINGS.search, ...over.search },
+    }).map((p) => p.field);
+
+  it("accepts the defaults", () => expect(validateSettings(DEFAULT_SETTINGS)).toEqual([]));
+
+  it.each(["", "api.exemplo.com/v1", "ftp://x", "http://192.0.2.10:4000/v1", "http://localhost.exemplo.com/v1", "http://[::1]:4000/v1"])("refuses the base URL %j", (url) => {
+    expect(fields({ llm: url, asr: url })).toEqual(["llm.baseURL", "asr.baseURL"]);
+  });
+  it.each(["https://api.exemplo.com/v1", "http://localhost:11434/v1", "http://127.0.0.1:8765/v1", " https://api.exemplo.com "])("accepts the base URL %j", (url) => {
+    expect(fields({ llm: url, asr: url })).toEqual([]);
+  });
+  it("does not ask for a transcription server when the app transcribes by itself", () => {
+    expect(validateSettings({ ...DEFAULT_SETTINGS, asr: { ...DEFAULT_SETTINGS.asr, preset: "parakeet", baseURL: "" } })).toEqual([]);
+  });
+  it("asks for the keys of the chosen search only", () => {
+    expect(fields({ search: { provider: "google" } })).toEqual(["search.googleKey", "search.googleCx"]);
+    expect(fields({ search: { provider: "google", googleKey: "k" } })).toEqual(["search.googleCx"]);
+    expect(fields({ search: { provider: "serper", serperKey: " " } })).toEqual(["search.serperKey"]);
+    expect(fields({ search: { provider: "duckduckgo" } })).toEqual([]);
+  });
+  it("allows over plain http exactly what the Tauri capability allows", () => {
+    const allowed = capability.permissions.flatMap((p) => (typeof p !== "string" && p.identifier === "http:default" ? p.allow : []));
+    for (const { url } of allowed) expect(fields({ llm: url.replace(":*", ":1234").replace("*", "exemplo.com") })).toEqual([]);
+    expect(allowed.filter((a) => a.url.startsWith("http:"))).toHaveLength(2);
   });
 });

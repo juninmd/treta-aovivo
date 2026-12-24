@@ -1,4 +1,4 @@
-import { ASR_PRESETS, CHAT_PRESETS, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
+import { ASR_PRESETS, CHAT_PRESETS, engineAsrModel, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import type { SearchSettings } from "../core/search";
 import { secrets, type SourceSpec, type VoiceConfig } from "../platform/tauri";
 
@@ -148,6 +148,43 @@ export async function saveSettings(s: Settings): Promise<void> {
     writeSecret(SECRET_KEYS.googleKey, s.search.googleKey),
     writeSecret(SECRET_KEYS.serperKey, s.search.serperKey),
   ]);
+}
+
+export type SettingsField = "llm.baseURL" | "asr.baseURL" | "search.googleKey" | "search.googleCx" | "search.serperKey";
+export interface SettingsProblem {
+  field: SettingsField;
+  message: string;
+}
+
+/** Hosts the app may call over plain http: the same list as `http:default` in src-tauri/capabilities/default.json. */
+const HTTP_HOSTS = ["localhost", "127.0.0.1"];
+
+function baseURLProblem(url: string): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return "Informe o endereço completo, por exemplo https://api.exemplo.com/v1.";
+  }
+  if (u.protocol === "https:" || (u.protocol === "http:" && HTTP_HOSTS.includes(u.hostname))) return undefined;
+  return "Use https:// ou um endereço desta máquina (http://localhost ou http://127.0.0.1).";
+}
+
+/** What would only fail later, on Iniciar; an empty list means the settings can be saved. */
+export function validateSettings(s: Pick<Settings, "llm" | "asr" | "search">): SettingsProblem[] {
+  const problems: SettingsProblem[] = [];
+  const add = (field: SettingsField, message: string | undefined) => {
+    if (message) problems.push({ field, message });
+  };
+  add("llm.baseURL", baseURLProblem(s.llm.baseURL));
+  // The in-engine recognizer has no server to reach.
+  if (!engineAsrModel(s.asr)) add("asr.baseURL", baseURLProblem(s.asr.baseURL));
+  if (s.search.provider === "google") {
+    if (!s.search.googleKey.trim()) add("search.googleKey", "O Google Custom Search precisa de uma API key.");
+    if (!s.search.googleCx.trim()) add("search.googleCx", "Informe o ID do mecanismo de busca (cx).");
+  }
+  if (s.search.provider === "serper" && !s.search.serperKey.trim()) add("search.serperKey", "O Serper precisa de uma API key.");
+  return problems;
 }
 
 export function searchSettings(s: Settings["search"]): SearchSettings {

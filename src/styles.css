@@ -163,9 +163,10 @@ dialog h3 { margin: 0; font: 800 22px/1 var(--font-display); text-transform: upp
 fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 560px) { fieldset { grid-template-columns: minmax(0, 1fr); } }
 legend { font: 600 12px var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); padding: 0 6px; }
-label { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
+label { display: grid; gap: 4px; align-content: start; font-size: 13px; min-width: 0; }
 label.wide, .model-row, .hint { grid-column: 1 / -1; }
 label input:not([type="checkbox"]), label select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+label input[aria-invalid] { border-color: var(--v-false); }
 .model-row { display: flex; gap: 8px; align-items: end; }
 .model-row label { flex: 1; }
 .hint { font-size: 12px; color: var(--muted); margin: 0; }

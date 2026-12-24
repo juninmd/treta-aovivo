@@ -26,6 +26,13 @@ export function Avatar({ speaker, size = "" }: { speaker: Speaker | undefined; s
   );
 }
 
+/** Marks an input as wrong and ties it to its `FieldError`; nothing when there is no message. */
+export const invalid = (id: string, message: string | undefined) => (message ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {});
+
+export function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  return message ? <span className="err" id={`${id}-error`}>{message}</span> : null;
+}
+
 export function playClips(clips: string[]) {
   const queue = [...clips];
   const next = () => {

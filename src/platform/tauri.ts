@@ -22,13 +22,19 @@ export interface VoiceConfig {
 /** HTTP through the Rust side: no CORS, so local Ollama/LiteLLM work without extra flags. */
 const SEARCH_PAGE = "https://html.duckduckgo.com/html/";
 
+/** The plugin refuses plain http outside this machine (capabilities/default.json) with an English scope message. */
+export function explainBlockedHost(e: unknown): unknown {
+  if (!/not allowed on the configured scope/i.test(e instanceof Error ? e.message : String(e))) return e;
+  return new Error("o app só fala com https:// ou com esta máquina (localhost). Para um servidor na rede, publique-o com HTTPS ou use um túnel local");
+}
+
 /**
  * The HTTP plugin always sends an Origin header and DuckDuckGo answers that with
  * 403, so its result pages go through a Rust command limited to that endpoint.
  */
 export const httpFetch: typeof fetch = async (input, init) => {
   const url = input instanceof Request ? input.url : String(input);
-  if (!url.startsWith(SEARCH_PAGE)) return tauriFetch(input, init);
+  if (!url.startsWith(SEARCH_PAGE)) return tauriFetch(input, init).catch((e: unknown) => Promise.reject(explainBlockedHost(e)));
   const page = await invoke<{ status: number; body: string }>("search_page", { url });
   return new Response(page.body, { status: page.status, headers: { "content-type": "text/html; charset=utf-8" } });
 };
