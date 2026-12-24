@@ -19,7 +19,7 @@ const VERDICT_TONE: Record<Verdict, StampTone> = {
 
 const stampTone = (c: Claim): StampTone => (c.status === "done" && c.verdict ? VERDICT_TONE[c.verdict] : "pending");
 
-export const Checks = memo(function Checks({ claims, speakers, focus }: { claims: Claim[]; speakers: Speaker[]; focus: string | null }) {
+export const Checks = memo(function Checks({ claims, speakers, focus, onRetry }: { claims: Claim[]; speakers: Speaker[]; focus: string | null; onRetry: (id: string) => void }) {
   const byId = new Map(speakers.map((s) => [s.id, s]));
   const done = claims.filter((c) => c.status === "done").length;
   const failed = claims.filter((c) => c.status === "error").length;
@@ -47,6 +47,7 @@ export const Checks = memo(function Checks({ claims, speakers, focus }: { claims
               {c.explanation && <p className="why">{c.explanation}</p>}
               {c.repeatOf && <p className="why">Mesma afirmação de {fmt(claims.find((o) => o.id === c.repeatOf)?.at ?? c.at)}: veredito reaproveitado, sem nova busca.</p>}
               {c.error && <p className="why err">{c.error}</p>}
+              {c.status === "error" && <Button size="xs" appearance="outline" aria-label={`Tentar de novo a checagem de “${c.quote}”`} onClick={() => onRetry(c.id)}>Tentar de novo</Button>}
               {!!c.sources?.length && (
                 <ul className="src">
                   {c.sources.map((s) => {

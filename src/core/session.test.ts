@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APICallError } from "ai";
 import { toSnapshot } from "./archive";
+import { scoreboard } from "./score";
 import { DebateSession, errText, transcriptTail, type SessionDeps } from "./session";
 import type { EngineEvent } from "./types";
 
@@ -241,6 +242,43 @@ describe("human review", () => {
     expect(st.speakers.find((x) => x.id === 1)!.talkSeconds).toBeCloseTo(11);
     s.renameSpeaker(1, "Flávio Bolsonaro");
     expect(s.getState().utterances.find((u) => u.id === doubtful.id)!.uncertain).toBeUndefined();
+  });
+});
+
+describe("retrying a failed check", () => {
+  const debate: EngineEvent[] = [{ type: "started", source: "test" }, seg(1, 1, 0, 12, "B"), { type: "ended", t: 12 }];
+
+  it("a check that failed scores after a retry that works", async () => {
+    let down = true;
+    const base = fakeDeps();
+    const s = new DebateSession({ ...base, search: (q) => (down ? Promise.reject(new Error("limite")) : base.search(q)) }, { nameAfterTurns: 0 });
+    await play(s, debate);
+    const [failed] = s.getState().claims;
+    expect(failed).toMatchObject({ status: "error", error: "limite" });
+    expect(scoreboard(s.getState().speakers, s.getState().claims, [])[0]).toMatchObject({ lies: 0, points: 0 });
+
+    // Still down: the claim goes back to "error" and can be tried again.
+    s.retryClaim(failed!.id);
+    expect(s.getState().claims[0]).toMatchObject({ status: "searching", error: undefined });
+    await s.whenIdle();
+    expect(s.getState().claims[0]).toMatchObject({ status: "error", error: "limite" });
+
+    down = false;
+    s.retryClaim(failed!.id);
+    await s.whenIdle();
+    expect(s.getState().claims).toHaveLength(1);
+    expect(s.getState().claims[0]).toMatchObject({ status: "done", verdict: "falso", error: undefined });
+    expect(scoreboard(s.getState().speakers, s.getState().claims, [])[0]).toMatchObject({ lies: 1, points: -3 });
+  });
+
+  it("leaves finished and unknown claims alone", async () => {
+    const deps = fakeDeps();
+    const s = new DebateSession(deps, { nameAfterTurns: 0 });
+    await play(s, debate);
+    const before = s.getState();
+    s.retryClaim(before.claims[0]!.id);
+    s.retryClaim("c999");
+    expect(s.getState()).toBe(before);
   });
 });
 
