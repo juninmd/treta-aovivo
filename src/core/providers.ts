@@ -41,6 +41,25 @@ export interface Endpoint {
 /** Thinking models (qwen3.x, gpt-oss…) on Ollama spend minutes per call unless told not to. */
 export const defaultReasoning = (preset: PresetId): Reasoning => (preset === "ollama" ? "none" : "default");
 
+/**
+ * The endpoint after picking another provider. A key belongs to the host it was typed for:
+ * the new host gets the key known for it (`keys`, by base URL) or none, never the previous one's.
+ */
+export function withPreset(ep: Endpoint, preset: PresetId, keys: ReadonlyMap<string, string> = new Map()): Endpoint {
+  const baseURL = PRESETS[preset].baseURL || ep.baseURL;
+  const apiKey = baseURL === ep.baseURL ? ep.apiKey : (keys.get(baseURL) ?? "");
+  return { ...ep, preset, baseURL, apiKey, model: "", reasoning: undefined };
+}
+
+/** Host shown next to the key field, or "" while the URL is not usable yet. */
+export function endpointHost(baseURL: string): string {
+  try {
+    return new URL(normalizeBaseURL(baseURL)).host;
+  } catch {
+    return "";
+  }
+}
+
 export function normalizeBaseURL(url: string): string {
   const u = new URL(url.trim());
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("A URL precisa começar com http:// ou https://");
