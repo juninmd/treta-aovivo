@@ -3,6 +3,7 @@ import { memo } from "react";
 import { scoreboard, type BoardRow } from "../core/score";
 import type { Claim, Fallacy, Speaker } from "../core/types";
 import { Avatar, count, fmt, speakerColor } from "./common";
+import { Sources } from "./Sources";
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
@@ -45,42 +46,45 @@ export const Board = memo(function Board({ speakers, claims, fallacies, onEdit }
   // The duel is between the two voices that talk the most; moderators talk less.
   const duel = [...rows].sort((x, y) => y.talkSeconds - x.talkSeconds).slice(0, 2);
   return (
-    <section aria-labelledby="h-board">
-      <div className="col-title">
-        <h2 id="h-board">Placar</h2>
-        <small>clique no falante para nome, foto ou juntar vozes</small>
-      </div>
-      {duel.length === 2 && <Duel a={duel[0]} b={duel[1]} byId={byId} />}
-      <div className="board">
-        {!rows.length && <EmptyState title="Placar vazio" description="O placar aparece quando as primeiras vozes forem identificadas." />}
-        {rows.map((r) => {
-          const sp = byId.get(r.speaker)!;
-          return (
-            <div className="row" key={r.speaker} style={{ ["--c" as string]: speakerColor(r.speaker) }}>
-              <div className="id">
-                <Avatar speaker={sp} size="lg" />
-                <div>
-                  <div className="name">
-                    <button type="button" onClick={() => onEdit(r.speaker)} aria-label={`Editar ${sp.name}`}>{sp.name}</button>
-                    <span className="voice">voz #{r.speaker + 1} · {fmt(r.talkSeconds)} de fala</span>
-                  </div>
-                  <div className="counts">
-                    <div className="lie"><Badge appearance="count">{r.lies}</Badge>mentiras</div>
-                    <div className="mis"><Badge appearance="count">{r.misleading}</Badge>enganosas</div>
-                    <div className="ok"><Badge appearance="count">{r.truths}</Badge>acertos</div>
-                    <div><Badge appearance="count">{r.adHominem}</Badge>ad hominem</div>
-                    <div><Badge appearance="count">{r.otherFallacies}</Badge>outras falácias</div>
+    <>
+      <section aria-labelledby="h-board">
+        <div className="col-title">
+          <h2 id="h-board">Placar</h2>
+          <small>clique no falante para nome, foto ou juntar vozes</small>
+        </div>
+        {duel.length === 2 && <Duel a={duel[0]} b={duel[1]} byId={byId} />}
+        <div className="board">
+          {!rows.length && <EmptyState title="Placar vazio" description="O placar aparece quando as primeiras vozes forem identificadas." />}
+          {rows.map((r) => {
+            const sp = byId.get(r.speaker)!;
+            return (
+              <div className="row" key={r.speaker} style={{ ["--c" as string]: speakerColor(r.speaker) }}>
+                <div className="id">
+                  <Avatar speaker={sp} size="lg" />
+                  <div>
+                    <div className="name">
+                      <button type="button" onClick={() => onEdit(r.speaker)} aria-label={`Editar ${sp.name}`}>{sp.name}</button>
+                      <span className="voice">voz #{r.speaker + 1} · {fmt(r.talkSeconds)} de fala</span>
+                    </div>
+                    <div className="counts">
+                      <div className="lie"><Badge appearance="count">{r.lies}</Badge>mentiras</div>
+                      <div className="mis"><Badge appearance="count">{r.misleading}</Badge>enganosas</div>
+                      <div className="ok"><Badge appearance="count">{r.truths}</Badge>acertos</div>
+                      <div><Badge appearance="count">{r.adHominem}</Badge>ad hominem</div>
+                      <div><Badge appearance="count">{r.otherFallacies}</Badge>outras falácias</div>
+                    </div>
                   </div>
                 </div>
+                <div className={`pts ${r.points < 0 ? "neg" : r.points > 0 ? "pos" : ""}`} aria-label={`${r.points} pontos`}>{signed(r.points)}</div>
               </div>
-              <div className={`pts ${r.points < 0 ? "neg" : r.points > 0 ? "pos" : ""}`} aria-label={`${r.points} pontos`}>{signed(r.points)}</div>
-            </div>
-          );
-        })}
-        <div className="rules">
-          <span>verdadeiro +2</span><span>impreciso 0</span><span>enganoso −1</span><span>sem evidência 0</span><span>falso −3</span><span>ad hominem −2</span><span>outra falácia −1</span><span>atribuição incerta ou confiança abaixo de 50% não pontua</span>
+            );
+          })}
+          <div className="rules">
+            <span>verdadeiro +2</span><span>impreciso 0</span><span>enganoso −1</span><span>sem evidência 0</span><span>falso −3</span><span>ad hominem −2</span><span>outra falácia −1</span><span>atribuição incerta ou confiança abaixo de 50% não pontua</span>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+      <Sources claims={claims} />
+    </>
   );
 });

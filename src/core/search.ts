@@ -213,7 +213,7 @@ export function sourceKind(r: SearchResult): "oficial" | "notícia" | "web" {
   return OFFICIAL_HOST.test(hostOf(r.url)) ? "oficial" : "web";
 }
 
-const sourceKey = (r: SearchResult): string => (r.outlet ? `outlet:${r.outlet.toLowerCase()}` : `host:${hostOf(r.url)}`);
+export const sourceKey = (r: SearchResult): string => (r.outlet ? `outlet:${r.outlet.toLowerCase()}` : `host:${hostOf(r.url)}`);
 
 /** Same link without tracking noise, so one page found by two queries counts once. */
 function canonicalUrl(url: string): string {
