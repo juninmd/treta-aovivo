@@ -70,6 +70,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; pa
 .col-title h2 { margin: 0; font: 800 18px/1 var(--font-display); text-transform: uppercase; letter-spacing: .06em; }
 .col-title small { color: var(--muted); font-size: 12px; }
 
+/* Shown only while the reader is away from the end of a growing transcript. */
+.jump { position: sticky; bottom: 16px; z-index: 2; display: flex; width: max-content; margin: 12px auto 0; color: var(--on-accent); background: var(--accent-a); box-shadow: var(--lift); }
 .feed { display: flex; flex-direction: column; gap: 4px; }
 .turn { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 10px 12px; border-left: 3px solid var(--c); background: linear-gradient(90deg in oklab, color-mix(in srgb, var(--c) 9%, var(--panel)), var(--panel) 38%); border-radius: 0 10px 10px 0; box-shadow: var(--lift); }
 .turn .side { display: flex; flex-direction: column; align-items: center; gap: 6px; }

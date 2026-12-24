@@ -1,8 +1,9 @@
 import { Button, EmptyState, Equalizer, FilterChips } from "@juninmd/sonido";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { locateQuote } from "../core/quotes";
 import type { Claim, Fallacy, Speaker, Utterance } from "../core/types";
 import { Avatar, fmt, speakerColor } from "./common";
+import { useFollowTail } from "./useFollowTail";
 
 interface Mark {
   start: number;
@@ -64,7 +65,6 @@ const NO_FALLACIES: Fallacy[] = [];
 export const Transcript = memo(function Transcript({ speakers, utterances, claims, fallacies, speaking, running, onClaim, onReassign }: Props) {
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | "all">("all");
-  const end = useRef<HTMLDivElement>(null);
   const byId = new Map(speakers.map((s) => [s.id, s]));
   // A voice merged away or a new debate leaves no such speaker: show everyone instead of an empty feed.
   const filter = picked !== "all" && byId.has(picked) ? picked : "all";
@@ -84,9 +84,7 @@ export const Transcript = memo(function Transcript({ speakers, utterances, claim
     return map;
   }, [claims, fallacies]);
 
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [utterances.length]);
+  const { end, unseen, jump } = useFollowTail(shown.length, String(filter));
 
   return (
     <section aria-labelledby="h-feed">
@@ -162,6 +160,11 @@ export const Transcript = memo(function Transcript({ speakers, utterances, claim
         {running && speaking && <div className="listening">ouvindo<Equalizer color="var(--c)" /></div>}
         <div ref={end} />
       </div>
+      {unseen > 0 && (
+        <Button size="sm" className="jump" onClick={jump}>
+          Novas falas ({unseen}) ↓
+        </Button>
+      )}
     </section>
   );
 });
