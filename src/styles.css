@@ -1,5 +1,4 @@
 /* Broadcast control room: transcript is the program feed, scoreboard + fact-check rundown the side monitor. */
-@import url("https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap");
 
 :root {
   --bg: #0e1320; --panel: #151c2b; --panel-2: #1b2436; --line: #263147;

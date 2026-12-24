@@ -1,0 +1,8 @@
+/* Bundled so the app looks the same offline and never tells a third party that it was opened. */
+@import "@fontsource/big-shoulders-display/latin-600";
+@import "@fontsource/big-shoulders-display/latin-800";
+@import "@fontsource/jetbrains-mono/latin-400";
+@import "@fontsource/jetbrains-mono/latin-600";
+@import "@fontsource/source-sans-3/latin-400";
+@import "@fontsource/source-sans-3/latin-600";
+@import "@fontsource/source-sans-3/latin-700";
