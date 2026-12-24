@@ -54,6 +54,7 @@ export default function App() {
     <>
       <header className="bar">
         <div className="brand">
+          <img className="logo" src="/logo.svg" alt="" width="30" height="30" />
           <h1>Treta ao Vivo</h1>
           <LiveBadge live={d.running} label="AO VIVO" offLabel={state.status === "ended" ? "ENCERRADO" : "PARADO"} />
         </div>
