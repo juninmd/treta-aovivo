@@ -120,6 +120,7 @@ flowchart LR
 - **Prazo em cada chamada.** Transcrição (60 s), LLM (90 s), busca (45 s) e nomes (120 s) têm limite próprio: provedor travado vira erro visível, não fila parada.
 - **Citação conferida.** O LLM devolve o trecho citado e o app o procura no texto original: afirmação que não bate com o que foi dito e falácia sem trecho literal são descartadas.
 - **Juiz cego e fontes variadas.** O juiz não recebe o nome de quem falou. Cada afirmação gera duas buscas, uma da alegação e outra da fonte oficial ou primária sem repetir o número; páginas repetidas e mais de dois itens do mesmo veículo são descartados, e fontes oficiais vêm primeiro. Veredito sem fonte citada vira "sem evidência".
+- **Placar de fontes.** Abaixo do placar, o app resume a base de evidências: fontes oficiais, notícias e web, checagens corroboradas por 2+ fontes, fonte única e alerta para veredito severo apoiado em uma única fonte não oficial.
 - **Incerteza não pontua.** Duas vozes juntas, quem chama o próprio nome e voz com menos de 10 s de fala ficam marcadas até alguém revisar.
 - **Nomes conferidos.** O palpite vem da fala (cumprimentos, quem é chamado antes de responder) e é checado: quem chama "Helena" pelo nome não pode ser a Helena.
 - **Nome na legenda da tela.** Ao tirar a foto, o motor também envia a faixa de baixo do quadro quando ela parece ter texto. O LLM (precisa aceitar imagens) lê o nome da tarja, e a voz só fica com esse nome quando duas leituras concordam. O nome lido na tela vale mais que o deduzido da fala e nunca passa por cima do que você digitou.
