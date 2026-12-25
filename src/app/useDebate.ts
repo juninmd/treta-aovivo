@@ -57,6 +57,7 @@ export function useDebate() {
       setLlm(created.llm);
       await startEngine(src, { ...settings.voice, asrModel: engineAsr ?? "", asrLanguage: settings.asr.language }, (ev) => created.session.handle(ev));
     } catch (e) {
+      setSession(null); // the engine never opened: this debate is not on its way
       setProblem(e instanceof Error ? e.message : String(e));
     }
   }, [settings]);
@@ -74,9 +75,11 @@ export function useDebate() {
   );
 
   const running = state.status === "running";
+  /** Started, but no audio yet: models download on the first use (about 490 MB) and then load. */
+  const preparing = !!session && state.status === "idle";
   return useMemo(
-    () => ({ settings, updateSettings, session, llm, state, running, start, stop, merge, problem, setProblem, tools }),
-    [settings, updateSettings, session, llm, state, running, start, stop, merge, problem, tools],
+    () => ({ settings, updateSettings, session, llm, state, running, preparing, start, stop, merge, problem, setProblem, tools }),
+    [settings, updateSettings, session, llm, state, running, preparing, start, stop, merge, problem, tools],
   );
 }
 
