@@ -413,6 +413,17 @@ export class DebateSession {
     }
   }
 
+  /** Runs a failed check again (the provider was down, the search was rate-limited). Anything not in error is left alone. */
+  retryClaim(id: string) {
+    const c = this.state.claims.find((x) => x.id === id);
+    if (c?.status !== "error") return;
+    const utterance = this.state.utterances.find((u) => u.id === c.utteranceId)?.text ?? c.quote;
+    this.patchClaim(id, { status: "searching", error: undefined });
+    const done = this.checkQueue(() => this.check(c, utterance));
+    this.checks.set(id, done);
+    void this.track(done);
+  }
+
   private async autoName() {
     if (!this.deps.suggestNames || this.naming) return;
     // A name read on screen is stronger evidence than one inferred from the transcript.

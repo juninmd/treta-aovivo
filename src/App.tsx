@@ -43,6 +43,7 @@ export default function App() {
     window.setTimeout(() => setFocus(null), 1300);
   }, []);
   const reassign = useCallback((id: string, speaker: number) => d.session?.reassignTurn(id, speaker), [d.session]);
+  const retry = useCallback((id: string) => d.session?.retryClaim(id), [d.session]);
 
   if (!settings) return <main className="loading">Carregando configurações…</main>;
   const src = settings.source;
@@ -97,7 +98,7 @@ export default function App() {
         <Transcript speakers={state.speakers} utterances={state.utterances} claims={state.claims} fallacies={state.fallacies} speaking={state.speaking} running={d.running} onClaim={showClaim} onReassign={reassign} />
         <aside>
           <Board speakers={state.speakers} claims={state.claims} fallacies={state.fallacies} onEdit={setEditing} />
-          <Checks claims={state.claims} speakers={state.speakers} focus={focus} />
+          <Checks claims={state.claims} speakers={state.speakers} focus={focus} onRetry={retry} />
         </aside>
       </main>
 
