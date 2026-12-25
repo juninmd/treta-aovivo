@@ -1,7 +1,8 @@
 /**
  * Regenerates the README images from the real UI. Vite serves the app with the Tauri
  * bindings swapped for a scripted, fictional debate (scripts/screenshots/mock), and a
- * system browser drives it: Edge on Windows, Chrome elsewhere (BROWSER_CHANNEL overrides).
+ * system browser drives it: Edge on Windows, Chrome elsewhere (BROWSER_CHANNEL overrides;
+ * BROWSER_PATH points to an executable instead, for a machine without either).
  *
  *   pnpm screenshots
  */
@@ -55,8 +56,10 @@ async function features(page: Page) {
   await feed.screenshot({ path: `${SHOTS}/review.png` });
   await page.keyboard.press("Escape");
 
+  await page.locator(".sources-sec").screenshot({ path: `${SHOTS}/sources.png` });
+
   const lie = page.locator("article.check", { has: page.locator(".sn-stamp[data-tone='false']") });
-  await lie.scrollIntoViewIfNeeded();
+  await lie.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.locator("aside").screenshot({ path: `${SHOTS}/checks.png` });
 
   await dialogShot(page, () => page.getByRole("button", { name: "Editar Helena" }).click(), "speaker.png");
@@ -86,7 +89,9 @@ async function main() {
   const server = await createServer({ configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)) });
   await server.listen();
   const base = `http://localhost:${server.config.server.port}/`;
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome") });
+  const executablePath = process.env.BROWSER_PATH;
+  const channel = process.env.BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome");
+  const browser = await chromium.launch(executablePath ? { executablePath } : { channel });
   try {
     const dark = await playDemo(browser, base, "dark");
     await dark.screenshot({ path: `${SHOTS}/home-dark.png` });

@@ -31,7 +31,7 @@ Treta ao Vivo: a Tauri 2 desktop app that follows a live debate. It transcribes 
 - Conventional Commits (`fix:`, `feat:`, `docs:`). A bug fix lands with a test that failed before the fix.
 - A PR needs green CI before merge.
 - API keys live only in the OS credential store (`secrets.rs`), never in config files or the repo. The allowed secret names are a fixed list there; keep it closed.
-- Env vars read by the scripts and core (names only): `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_REASONING`, `ASR_BASE_URL`, `ASR_MODEL`, `ASR_API_KEY`, `VOICE_MODEL`, `VOICE_THRESHOLD`, `EMBED_MODEL`, `READ_CAPTIONS`, `SEARCH`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`, `SERPER_API_KEY`, `PARTICIPANTS`, `BROWSER_CHANNEL`, `TZ`, `TRETA_FACE_SAMPLE`.
+- Env vars read by the scripts and core (names only): `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_REASONING`, `ASR_BASE_URL`, `ASR_MODEL`, `ASR_API_KEY`, `VOICE_MODEL`, `VOICE_THRESHOLD`, `EMBED_MODEL`, `READ_CAPTIONS`, `SEARCH`, `GOOGLE_API_KEY`, `GOOGLE_CSE_ID`, `SERPER_API_KEY`, `PARTICIPANTS`, `BROWSER_CHANNEL`, `BROWSER_PATH`, `TRETA_MODELS_DIR`, `TZ`, `TRETA_FACE_SAMPLE`.
 - The `pnpm-workspace.yaml` sets `minimumReleaseAge: 4320`: new package versions are blocked for three days. Do not bypass it to get a fresh release.
 
 ## Gotchas
@@ -41,6 +41,10 @@ Treta ao Vivo: a Tauri 2 desktop app that follows a live debate. It transcribes 
 - The `src-tauri/assets/seeta_fd_frontal_v1.0.bin` model and its license are tracked in git; do not replace it casually.
 - `pnpm homologate` runs against a real video and real providers. It is not part of CI.
 - There is no installer yet: the app runs from source.
+- `pnpm screenshots` opens the installed Edge (Windows) or Chrome; on a machine without them set `BROWSER_PATH` to a Chromium executable.
+- Building the Rust crate downloads the sherpa-onnx static library with its own TLS roots. Behind a proxy that fails with `UnknownIssuer`: download the archive named in the error and set `SHERPA_ONNX_ARCHIVE_DIR` to its folder.
+- On Linux without a keyring, `secrets::tests::rejects_names_outside_the_allowlist` fails; it passes on Windows, where CI runs the Rust tests.
+- The model hashes in `engine/models.rs` are the defence against a tampered download. When upstream replaces a file the first session fails with "checksum mismatch": confirm the new file with upstream before changing a hash.
 
 <!-- base-actions-main-policy -->
 ## GitHub Actions — padrão obrigatório (@main)
