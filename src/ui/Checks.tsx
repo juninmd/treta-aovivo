@@ -2,7 +2,7 @@ import { Button, EmptyState, Stamp, type StampTone } from "@juninmd/sonido";
 import { memo } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { lowConfidence } from "../core/score";
-import { httpUrl } from "../core/search";
+import { httpUrl, openableUrl } from "../core/search";
 import type { Claim, Speaker, Verdict } from "../core/types";
 import { Avatar, count, fmt, speakerColor } from "./common";
 
@@ -16,6 +16,12 @@ const VERDICT_TONE: Record<Verdict, StampTone> = {
   impreciso: "imprecise",
   "sem evidência": "none",
 };
+
+/** Why a source shows as text instead of a link. */
+const blockedLink = (url: string) =>
+  url.startsWith("http:")
+    ? { label: "(sem HTTPS)", why: "O app só abre fontes com HTTPS, porque sem ele a página pode ser alterada no caminho." }
+    : { label: "(link não abre)", why: "O endereço usa um IP ou traz usuário e senha embutidos, comum em golpes." };
 
 const stampTone = (c: Claim): StampTone => (c.status === "done" && c.verdict ? VERDICT_TONE[c.verdict] : "pending");
 
@@ -50,12 +56,14 @@ export const Checks = memo(function Checks({ claims, speakers, focus }: { claims
               {!!c.sources?.length && (
                 <ul className="src">
                   {c.sources.map((s) => {
-                    // Sources come from the web: only http(s) links open, and a malformed one must not break the page.
+                    // Sources come from the web: a malformed one must not break the page, and only a safe one opens.
                     const url = httpUrl(s.url);
+                    const open = openableUrl(s.url);
+                    const blocked = url && !open ? blockedLink(url) : null;
                     return (
-                      <li key={s.url}>
-                        <Button variant="link" disabled={!url} onClick={() => url && void openUrl(url)}>{s.title || s.url}</Button>
-                        {url && <span> — {new URL(url).hostname}</span>}
+                      <li key={s.url} title={blocked ? `${s.url}\n${blocked.why}` : s.url}>
+                        <Button variant="link" disabled={!open} onClick={() => open && void openUrl(open)}>{s.title || s.url}</Button>
+                        {url && <span> — {new URL(url).hostname}{blocked && ` ${blocked.label}`}</span>}
                       </li>
                     );
                   })}

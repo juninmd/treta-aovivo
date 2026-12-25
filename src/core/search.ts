@@ -45,7 +45,7 @@ function unwrapDdgLink(href: string): string | null {
   }
 }
 
-/** Absolute http(s) URL or null: the only links the app opens or shows a host for. */
+/** Absolute http(s) URL or null: the only links the app shows a host for. */
 export function httpUrl(link: string | undefined): string | null {
   try {
     const u = new URL(link ?? "");
@@ -53,6 +53,18 @@ export function httpUrl(link: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The subset of httpUrl a click may open: results come from the open web, so no plain http
+ * (anyone on the network can rewrite it), no user:password@ and no bare IP address.
+ */
+export function openableUrl(link: string | undefined): string | null {
+  const url = httpUrl(link);
+  if (!url) return null;
+  const u = new URL(url);
+  const bareIp = /^[\d.]+$|^\[/.test(u.hostname);
+  return u.protocol === "https:" && !u.username && !u.password && !bareIp ? url : null;
 }
 
 /** Parses html.duckduckgo.com results; ads and internal links are dropped. */
