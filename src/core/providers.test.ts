@@ -1,6 +1,6 @@
 import { generateText } from "ai";
 import { describe, expect, it } from "vitest";
-import { engineAsrModel, languageModel, type Endpoint } from "./providers";
+import { endpointHost, engineAsrModel, languageModel, listModels, withPreset, type Endpoint } from "./providers";
 
 async function sentBody(ep: Endpoint): Promise<Record<string, unknown>> {
   let body: Record<string, unknown> = {};
@@ -30,5 +30,36 @@ describe("engineAsrModel", () => {
   it("maps only in-engine presets to an engine model", () => {
     expect(engineAsrModel({ preset: "parakeet" })).toBe("parakeet-tdt-v3");
     expect(engineAsrModel({ preset: "whisperLocal" })).toBeUndefined();
+  });
+});
+
+describe("switching provider", () => {
+  const openai: Endpoint = { preset: "openai", baseURL: "https://api.openai.com/v1", model: "gpt", apiKey: "fake-openai-123", reasoning: "low" };
+
+  it("never carries the previous provider's key to the new host", () => {
+    expect(withPreset(openai, "groq")).toEqual({ preset: "groq", baseURL: "https://api.groq.com/openai/v1", model: "", apiKey: "", reasoning: undefined });
+  });
+  it("restores the key already typed for that host", () => {
+    const keys = new Map([[openai.baseURL, "fake-openai-123"]]);
+    const groq = withPreset(openai, "groq", keys);
+    expect(groq.apiKey).toBe("");
+    expect(withPreset(groq, "openai", keys).apiKey).toBe("fake-openai-123");
+  });
+  it("keeps the key when the host stays the same", () => {
+    expect(withPreset(openai, "custom")).toMatchObject({ preset: "custom", baseURL: openai.baseURL, apiKey: "fake-openai-123" });
+  });
+  it("lists models without Authorization when there is no key", async () => {
+    const sent: HeadersInit[] = [];
+    const fake = (async (_url: string, init?: RequestInit) => {
+      sent.push(init?.headers ?? {});
+      return Response.json({ data: [] });
+    }) as typeof fetch;
+    await listModels(withPreset(openai, "groq"), fake);
+    await listModels(openai, fake);
+    expect(sent.map((h) => new Headers(h).get("authorization"))).toEqual([null, "Bearer fake-openai-123"]);
+  });
+  it("names the host that receives the key, and nothing while the URL is incomplete", () => {
+    expect(endpointHost("http://localhost:11434/v1")).toBe("localhost:11434");
+    expect(endpointHost("https://")).toBe("");
   });
 });

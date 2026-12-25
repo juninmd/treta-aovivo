@@ -1,6 +1,6 @@
 import { Button } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
-import { defaultReasoning, engineAsrModel, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
+import { defaultReasoning, endpointHost, engineAsrModel, listModels, PRESETS, REASONING, withPreset, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import { httpFetch } from "../platform/tauri";
 import { count, FieldError, invalid } from "./common";
 
@@ -27,6 +27,9 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
   const [listed, setListed] = useState({ baseURL: "", models: NO_MODELS });
   const models = listed.baseURL === value.baseURL ? listed.models : NO_MODELS;
   const latestRequest = useRef(0);
+  // Keys typed while the app is open, by base URL: coming back to a provider restores its own key.
+  const keys = useRef(new Map<string, string>());
+  const host = endpointHost(value.baseURL);
   const [status, setStatus] = useState("");
   const id = legend.replace(/\W+/g, "-").toLowerCase();
 
@@ -66,8 +69,8 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
       <label>
         Provedor
         <select id={`${id}-preset`} value={value.preset} onChange={(e) => {
-          const preset = e.target.value as PresetId;
-          onChange({ ...value, preset, baseURL: PRESETS[preset].baseURL || value.baseURL, model: "", reasoning: undefined });
+          keys.current.set(value.baseURL, value.apiKey ?? "");
+          onChange(withPreset(value, e.target.value as PresetId, keys.current));
         }}>
           {presets.map((p) => <option key={p} value={p}>{PRESETS[p].label}</option>)}
         </select>
@@ -78,8 +81,9 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
       <>
       <label>
         API key
-        <input id={`${id}-key`} type="password" autoComplete="off" value={value.apiKey ?? ""} placeholder={PRESETS[value.preset].needsKey ? "obrigatória" : "opcional"} onChange={(e) => onChange({ ...value, apiKey: e.target.value })} />
+        <input id={`${id}-key`} type="password" autoComplete="off" value={value.apiKey ?? ""} placeholder={PRESETS[value.preset].needsKey ? "obrigatória" : "opcional"} aria-describedby={host ? `${id}-key-host` : undefined} onChange={(e) => onChange({ ...value, apiKey: e.target.value })} />
       </label>
+      {host && <p className="hint" id={`${id}-key-host`}>A chave é enviada apenas para {host}.</p>}
       <label className="wide">
         Base URL
         <input id={`${id}-url`} value={value.baseURL} {...invalid(`${id}-url`, urlError)} onChange={(e) => onChange({ ...value, baseURL: e.target.value, preset: "custom" })} />
