@@ -33,6 +33,7 @@ import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def _expose_cuda_libs() -> None:
@@ -52,6 +53,8 @@ import numpy as np  # noqa: E402
 from faster_whisper import WhisperModel  # noqa: E402
 
 MAX_BODY = 50 * 1024 * 1024
+# Longest silence accepted from a client while it sends a request; a stalled one would hold its thread forever.
+SOCKET_TIMEOUT = 30
 # The app's webview origins (Tauri on Windows/macOS/Linux, and the Vite dev server).
 APP_ORIGINS = {"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", "http://localhost:1420"}
 
@@ -73,15 +76,28 @@ def load_audio(data: bytes) -> np.ndarray:
 
 
 def parse_multipart(content_type: str, body: bytes) -> dict[str, bytes]:
+    """Form fields by name; ValueError when the body is not the multipart it claims to be."""
     msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
         b"Content-Type: " + content_type.encode("latin-1") + b"\r\n\r\n" + body
     )
+    if not msg.is_multipart():
+        raise ValueError("invalid multipart body")
     fields: dict[str, bytes] = {}
     for part in msg.iter_parts():
         name = part.get_param("name", header="content-disposition")
         if name:
             fields[name] = part.get_payload(decode=True) or b""
     return fields
+
+
+def parse_temperature(raw: str) -> float:
+    try:
+        value = float(raw or 0)
+    except ValueError:
+        value = float("nan")
+    if not 0 <= value <= 1:  # also refuses nan
+        raise ValueError("temperature must be a number between 0 and 1")
+    return value
 
 
 class Transcriber:
@@ -132,6 +148,8 @@ def make_handler(t: Transcriber, port: int):
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = SOCKET_TIMEOUT
+
         def _trusted(self) -> bool:
             """Any web page can POST a form to 127.0.0.1: only the app (or a non-browser client) is served,
             and a rebound DNS name never reaches the model."""
@@ -155,12 +173,15 @@ def make_handler(t: Transcriber, port: int):
         def _error(self, code: int, message: str) -> None:
             self._json(code, {"error": {"message": message, "type": "invalid_request_error"}})
 
+        def _route(self) -> str:
+            return urlsplit(self.path).path.rstrip("/")
+
         def do_GET(self) -> None:
             if not self._trusted():
                 return
-            if self.path.rstrip("/") in ("/v1/models", "/models"):
+            if self._route() in ("/v1/models", "/models"):
                 self._json(200, {"object": "list", "data": [{"id": t.name, "object": "model", "owned_by": "local"}]})
-            elif self.path == "/health":
+            elif self._route() == "/health":
                 self._json(200, {"ok": True, "model": t.name})
             else:
                 self._error(404, "not found")
@@ -168,7 +189,7 @@ def make_handler(t: Transcriber, port: int):
         def do_POST(self) -> None:
             if not self._trusted():
                 return
-            if self.path.rstrip("/") not in ("/v1/audio/transcriptions", "/audio/transcriptions"):
+            if self._route() not in ("/v1/audio/transcriptions", "/audio/transcriptions"):
                 return self._error(404, "not found")
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -179,13 +200,22 @@ def make_handler(t: Transcriber, port: int):
             ctype = self.headers.get("Content-Type", "")
             if not ctype.startswith("multipart/form-data"):
                 return self._error(400, "expected multipart/form-data")
-            fields = parse_multipart(ctype, self.rfile.read(length))
+            try:
+                body = self.rfile.read(length)
+            except TimeoutError:
+                return self._error(408, f"request body stalled for {self.timeout} s")
+            if len(body) < length:
+                return self._error(400, "body shorter than Content-Length")
+            get = lambda k: fields.get(k, b"").decode("utf-8", "replace").strip()
+            try:
+                fields = parse_multipart(ctype, body)
+                temperature = parse_temperature(get("temperature"))
+            except ValueError as exc:
+                return self._error(400, str(exc))
             audio = fields.get("file")
             if not audio:
                 return self._error(400, "missing file")
-            get = lambda k: fields.get(k, b"").decode("utf-8", "replace").strip()
             try:
-                temperature = float(get("temperature") or 0)
                 result = t.transcribe(audio, get("language"), get("prompt"), temperature)
             except UnsupportedAudio as exc:
                 return self._error(415, str(exc))
