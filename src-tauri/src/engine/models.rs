@@ -4,7 +4,7 @@ use anyhow::{bail, Context, Result};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy)]
@@ -60,15 +60,29 @@ fn sha256_file(path: &Path) -> Result<String> {
         }
         h.update(&buf[..n]);
     }
-    // sha2 0.11 (digest 0.11) returns a hybrid-array output, which no longer implements LowerHex.
-    Ok(h.finalize().iter().fold(String::with_capacity(64), |mut s, b| {
+    Ok(hex(h))
+}
+
+/// Lowercase hex: sha2 0.11 (digest 0.11) returns a hybrid-array output, which no longer implements LowerHex.
+fn hex(h: Sha256) -> String {
+    h.finalize().iter().fold(String::with_capacity(64), |mut s, b| {
         let _ = write!(s, "{b:02x}");
         s
-    }))
+    })
 }
 
 /// Downloads `url` into `tmp` without holding it in memory and returns its SHA-256.
-fn download(url: &str, tmp: &Path, timeout: std::time::Duration) -> Result<String> {
+/// `on_progress` hears "35% de 487 MB" every 5%, when the server says how big the file is.
+fn download(url: &str, tmp: &Path, timeout: std::time::Duration, on_progress: &mut dyn FnMut(String)) -> Result<String> {
+    let got = fetch(url, tmp, timeout, on_progress);
+    if got.is_err() {
+        // Nothing resumes a partial file, and the next try uses another name: do not leave hundreds of MB behind.
+        let _ = fs::remove_file(tmp);
+    }
+    got
+}
+
+fn fetch(url: &str, tmp: &Path, timeout: std::time::Duration, on_progress: &mut dyn FnMut(String)) -> Result<String> {
     let mut resp = reqwest::blocking::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(30))
         .timeout(timeout)
@@ -78,9 +92,26 @@ fn download(url: &str, tmp: &Path, timeout: std::time::Duration) -> Result<Strin
         .and_then(|r| r.error_for_status())
         .with_context(|| format!("download failed: {url}"))?;
     let mut out = fs::File::create(tmp)?;
-    resp.copy_to(&mut out).with_context(|| format!("download interrupted: {url}"))?;
-    drop(out);
-    sha256_file(tmp)
+    let total = resp.content_length().filter(|&n| n > 0);
+    let (mut h, mut done, mut shown) = (Sha256::new(), 0u64, 0);
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = resp.read(&mut buf).with_context(|| format!("download interrupted: {url}"))?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buf[..n])?;
+        h.update(&buf[..n]);
+        done += n as u64;
+        if let Some(total) = total {
+            let step = done * 20 / total;
+            if step > shown {
+                shown = step;
+                on_progress(format!("{}% de {} MB", step * 5, total.div_ceil(1_000_000)));
+            }
+        }
+    }
+    Ok(hex(h))
 }
 
 /// Returns the verified local path, downloading the model first if needed.
@@ -90,11 +121,12 @@ pub fn ensure(dir: &Path, spec: &ModelSpec, on_status: &mut dyn FnMut(String)) -
     if path.exists() && sha256_file(&path)? == spec.sha256 {
         return Ok(path);
     }
-    on_status(format!("Baixando modelo de voz {}…", spec.id));
+    let label = format!("Baixando modelo de voz {}…", spec.id);
+    on_status(label.clone());
     let url = format!("{BASE}/{}", spec.url);
     // Per process: an engine still stopping must not write into the next one's download.
     let tmp = path.with_extension(format!("{}.part", std::process::id()));
-    let got = download(&url, &tmp, std::time::Duration::from_secs(600))?;
+    let got = download(&url, &tmp, std::time::Duration::from_secs(600), &mut |p| on_status(format!("{label} {p}")))?;
     if got != spec.sha256 {
         let _ = fs::remove_file(&tmp);
         bail!("checksum mismatch for {}: expected {}, got {got}", spec.file, spec.sha256);
@@ -151,9 +183,10 @@ pub fn ensure_archive(dir: &Path, spec: &ArchiveSpec, on_status: &mut dyn FnMut(
         return Ok(target);
     }
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    on_status(format!("Baixando o modelo de transcrição {} (só na primeira vez)…", spec.label));
+    let label = format!("Baixando o modelo de transcrição {} (só na primeira vez)…", spec.label);
+    on_status(label.clone());
     let tmp = dir.join(format!("{}.{}.part", spec.dir, std::process::id()));
-    let got = download(&format!("{BASE}/{}", spec.url), &tmp, std::time::Duration::from_secs(3600))?;
+    let got = download(&format!("{BASE}/{}", spec.url), &tmp, std::time::Duration::from_secs(3600), &mut |p| on_status(format!("{label} {p}")))?;
     if got != spec.sha256 {
         let _ = fs::remove_file(&tmp);
         bail!("checksum mismatch for {}: expected {}, got {got}", spec.url, spec.sha256);
@@ -224,5 +257,39 @@ mod tests {
         // The catalogue pins lowercase hex digests, so the format must match them exactly.
         assert_eq!(sha256_file(&p).unwrap(), "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A one-request HTTP server that declares `length` bytes and sends `body`.
+    fn serve(length: usize, body: Vec<u8>) -> String {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model.onnx", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut client, _) = server.accept().unwrap();
+            let _ = client.read(&mut [0u8; 4096]);
+            let _ = write!(client, "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+            let _ = client.write_all(&body);
+        });
+        url
+    }
+
+    #[test]
+    fn a_download_reports_progress_and_hashes_what_it_wrote() {
+        let tmp = std::env::temp_dir().join(format!("treta-models-progress-{}.part", std::process::id()));
+        let body: Vec<u8> = (0..3_000_000u32).map(|i| i as u8).collect();
+        let mut heard = Vec::new();
+        let got = download(&serve(body.len(), body.clone()), &tmp, std::time::Duration::from_secs(20), &mut |p| heard.push(p)).unwrap();
+        assert_eq!(fs::read(&tmp).unwrap(), body);
+        assert_eq!(got, sha256_file(&tmp).unwrap());
+        assert_eq!(heard.last().map(String::as_str), Some("100% de 3 MB"));
+        assert!((2..=20).contains(&heard.len()), "one message every 5%, not one per block: {heard:?}");
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn an_interrupted_download_is_an_error_and_leaves_no_file() {
+        let tmp = std::env::temp_dir().join(format!("treta-models-cut-{}.part", std::process::id()));
+        let err = download(&serve(1_000_000, vec![7; 100_000]), &tmp, std::time::Duration::from_secs(20), &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("download interrupted"), "{err:#}");
+        assert!(!tmp.exists());
     }
 }

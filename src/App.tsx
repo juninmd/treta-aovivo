@@ -55,7 +55,7 @@ export default function App() {
       <header className="bar">
         <div className="brand">
           <h1>Treta ao Vivo</h1>
-          <LiveBadge live={d.running} label="AO VIVO" offLabel={state.status === "ended" ? "ENCERRADO" : "PARADO"} />
+          <LiveBadge live={d.running} label="AO VIVO" offLabel={d.preparing ? "PREPARANDO" : state.status === "ended" ? "ENCERRADO" : "PARADO"} />
         </div>
         <div className="source">
           <div className="seg" role="group" aria-label="Fonte de áudio">
@@ -90,7 +90,7 @@ export default function App() {
         {needsTools && <p className="banner warn">Para links e arquivos, instale {!d.tools?.ffmpeg ? "ffmpeg" : ""}{!d.tools?.ffmpeg && !d.tools?.ytDlp ? " e " : ""}{!d.tools?.ytDlp ? "yt-dlp" : ""} e deixe no PATH.</p>}
         {d.problem && <p className="banner err" role="alert">{d.problem} <Button variant="link" onClick={() => d.setProblem(null)}>fechar</Button></p>}
         {state.errors.length > 0 && <p className="banner err" role="status">{state.errors.at(-1)} ({state.errors.length} avisos)</p>}
-        {state.messages.length > 0 && d.running && <p className="banner">{state.messages.at(-1)}</p>}
+        {state.messages.length > 0 && (d.running || d.preparing) && <p className="banner" role="status">{state.messages.at(-1)}</p>}
       </header>
 
       <main>
