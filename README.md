@@ -218,7 +218,7 @@ Os workflows declaram `permissions` mínimas no topo (`contents: read`; `issues:
 | "O motor de voz caiu (0xC0000409)" | Faltou memória e o onnxruntime abortou. O motor roda em processo separado, então a transcrição fica; feche programas pesados e inicie de novo. |
 | "o provedor não respondeu a tempo" | O LLM, a transcrição ou a busca passou do prazo. Confira se o Ollama (e o Whisper, se escolhido) está de pé; aquela fala fica sem análise e as seguintes continuam normalmente. |
 | Checagens com "DuckDuckGo recusou a busca" | Limite do DuckDuckGo (o app espera e tenta de novo; as notícias seguem valendo). Para uma live longa, use Google ou Serper com chave. |
-| Onde ficam os debates salvos | `%APPDATA%\dev.juninmd.treta-aovivo\treta.sqlite` (tabelas `debates`, `speakers`, `utterances`, `claims`, `fallacies`; em `claims`, `query` e `counter_query` são as duas buscas de cada checagem). Banco de uma versão anterior ganha a coluna nova sozinho, sem perder debates; passe o mouse no chip "salvo" para ver o caminho. |
+| Onde ficam os debates salvos | `%APPDATA%\dev.juninmd.treta-aovivo\treta.sqlite` (tabelas `debates`, `speakers`, `utterances`, `claims`, `fallacies`); passe o mouse no chip "salvo" para ver o caminho. |
 | Build Rust muito lento no Windows | O antivírus escaneia `target/` e o cache de build; uma exclusão dessas pastas é decisão de quem administra a máquina. |
 | Nomes "Falante N" | Preencha Participantes ou renomeie clicando no falante; o app tenta de novo a cada 20 turnos. |
 
