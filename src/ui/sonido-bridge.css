@@ -20,6 +20,11 @@
 
   --sn-color-accent: var(--accent-a);
   --sn-color-accent-2: var(--accent-b);
+  --sn-color-accent-solid: var(--accent-a);
+  --sn-color-btn-primary-bg: var(--accent-a);
+  --sn-color-btn-primary-fg: var(--on-accent);
+  --sn-color-btn-primary-border: transparent;
+  --sn-color-btn-primary-press: var(--accent-b);
   --sn-gradient: linear-gradient(120deg in oklab, var(--accent-a), var(--accent-b));
 
   --sn-color-danger: var(--v-false);

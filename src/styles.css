@@ -34,7 +34,9 @@
 * { box-sizing: border-box; }
 html, body { min-height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font-body); padding: 0 16px 24px; }
-button, input, select { font: inherit; color: inherit; }
+/* Sonido ships in cascade layers and unlayered rules beat every layer, so this reset sits in
+   Sonido's own base layer: native controls inherit, its components keep their colors. */
+@layer sonido.base { button, input, select { font: inherit; color: inherit; } }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 :focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
