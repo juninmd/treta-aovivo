@@ -2,7 +2,7 @@ import { Button } from "@juninmd/sonido";
 import { useEffect, useRef, useState } from "react";
 import { defaultReasoning, engineAsrModel, listModels, PRESETS, REASONING, type Endpoint, type PresetId, type Reasoning } from "../core/providers";
 import { httpFetch } from "../platform/tauri";
-import { count } from "./common";
+import { count, FieldError, invalid } from "./common";
 
 interface Props {
   legend: string;
@@ -13,13 +13,15 @@ interface Props {
   onChange: (e: Endpoint) => void;
   /** Hides models that cannot do this job (e.g. embeddings for chat). */
   filter?: (id: string) => boolean;
+  /** Why the base URL cannot be saved, shown under the field. */
+  urlError?: string;
 }
 
 const NO_MODELS: string[] = [];
 
 const REASONING_LABEL: Record<Reasoning, string> = { default: "padrão do provedor", none: "desligado (mais rápido)", low: "baixo", medium: "médio", high: "alto" };
 
-export function EndpointFields({ legend, value, presets, onChange, filter = () => true, reasoning = false }: Props) {
+export function EndpointFields({ legend, value, presets, onChange, filter = () => true, reasoning = false, urlError }: Props) {
   // The list remembers which endpoint it came from: after a provider switch the old
   // provider's models must not be shown or auto-picked for the new base URL.
   const [listed, setListed] = useState({ baseURL: "", models: NO_MODELS });
@@ -80,7 +82,8 @@ export function EndpointFields({ legend, value, presets, onChange, filter = () =
       </label>
       <label className="wide">
         Base URL
-        <input id={`${id}-url`} value={value.baseURL} onChange={(e) => onChange({ ...value, baseURL: e.target.value, preset: "custom" })} />
+        <input id={`${id}-url`} value={value.baseURL} {...invalid(`${id}-url`, urlError)} onChange={(e) => onChange({ ...value, baseURL: e.target.value, preset: "custom" })} />
+        <FieldError id={`${id}-url`} message={urlError} />
       </label>
       <div className="model-row">
         <label>

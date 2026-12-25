@@ -129,7 +129,9 @@ flowchart LR
 
 ## Configuração
 
-No app, tudo é escolhido em **Configurar**. Sem interface, a homologação (`pnpm homologate`) e o motor leem estas variáveis:
+No app, tudo é escolhido em **Configurar**. O endereço do LLM e da transcrição precisa ser `https://` ou desta máquina (`http://localhost`, `http://127.0.0.1`): um Ollama ou LiteLLM em outra máquina da rede precisa ser publicado com HTTPS ou por um túnel local.
+
+Sem interface, a homologação (`pnpm homologate`) e o motor leem estas variáveis:
 
 | Variável | Para quê | Padrão | Exemplo |
 |---|---|---|---|
