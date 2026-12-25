@@ -2,7 +2,8 @@
 (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.TZ = "America/Sao_Paulo";
 
 import { describe, expect, it } from "vitest";
-import { decodeHtml, duckduckgo, googleCustomSearch, parseDuckDuckGoHtml, parseGoogleNewsRss, serper } from "./search";
+import capability from "../../src-tauri/capabilities/default.json";
+import { decodeHtml, duckduckgo, googleCustomSearch, openableUrl, parseDuckDuckGoHtml, parseGoogleNewsRss, serper } from "./search";
 
 describe("search failures are not evidence", () => {
   it("a page that is not a result list (captcha, new layout) is an error, not an empty search", () => {
@@ -40,6 +41,21 @@ describe("result links", () => {
   it("Google and Serper keep only absolute http(s) links, the only ones the app can open", async () => {
     expect((await googleCustomSearch("k", "cx", json({ items })).search("q")).map((r) => r.url)).toEqual(["https://example.org/a"]);
     expect((await serper("k", json({ organic: items })).search("q")).map((r) => r.url)).toEqual(["https://example.org/a"]);
+  });
+
+  it("a click opens only https links to a named host", () => {
+    expect(openableUrl("https://exemplo.gov.br/x?a=1")).toBe("https://exemplo.gov.br/x?a=1");
+    expect(openableUrl("https://3cx.com/a")).toBe("https://3cx.com/a");
+    const refused = [
+      "http://exemplo.com", "https://user:pw@exemplo.com", "https://exemplo.gov.br@golpe.example/", "javascript:alert(1)",
+      "https://203.0.113.5/x", "https://3405803781/", "https://[2001:db8::1]/", "file:///C:/x", "/relative", "", undefined,
+    ];
+    for (const link of refused) expect(openableUrl(link), String(link)).toBeNull();
+  });
+
+  it("the shell refuses to open what the page refuses", () => {
+    const opener = capability.permissions.find((p) => typeof p === "object" && p.identifier === "opener:allow-open-url");
+    expect((opener as { allow: unknown }).allow).toEqual([{ url: "https://*" }]);
   });
 
   it("a network error never shows the Google API key (it travels in the URL)", async () => {

@@ -191,7 +191,7 @@ Os workflows declaram `permissions` mínimas no topo (`contents: read`; `issues:
 
 | Camada | Proteção |
 |---|---|
-| Comandos do app | a webview só chama os 8 comandos do app listados em `src-tauri/capabilities/default.json`; abrir link aceita só http(s) |
+| Comandos do app | a webview só chama os 8 comandos do app listados em `src-tauri/capabilities/default.json`; abrir link aceita só `https`, sem IP nem usuário e senha no endereço; fonte sem HTTPS aparece, mas não abre |
 | Página | CSP sem plugins, frames, `base-uri` nem envio de formulário |
 | Chaves | cofre de credenciais do sistema, com lista fixa de 4 nomes; a chave do Google não aparece em mensagem de erro |
 | Whisper local | escuta só em 127.0.0.1 e recusa `Host` diferente ou `Origin` que não seja o app, então uma página aberta no navegador não usa sua GPU |
