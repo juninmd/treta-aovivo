@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "./fonts.css";
 import "@juninmd/sonido/styles.css";
 import "./ui/sonido-bridge.css";
 import App from "./App";
