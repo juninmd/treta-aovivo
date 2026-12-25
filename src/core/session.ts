@@ -2,6 +2,7 @@ import { APICallError, RetryError } from "ai";
 import type { Analysis, AnalyzeInput } from "./analyze";
 import type { Judgement, JudgeInput } from "./factcheck";
 import { addressesSelf, reconcileNames } from "./attribution";
+import { replayableTurns } from "./highlights";
 import { cleanTranscript } from "./transcribe";
 import { createLimiter } from "./limiter";
 import { RepeatFinder, type Embed, type SameClaim } from "./repeats";
@@ -102,6 +103,8 @@ export class DebateSession {
   private alias = new Map<number, number>();
   private idleWaiters: (() => void)[] = [];
   private seq = 0;
+  /** Turns the analysis is done with: their audio stays only while it can be a moment. */
+  private analyzed = new Set<string>();
   private readonly clock: () => number;
   private repeats: RepeatFinder;
   /** Each claim's whole check, so a repeat can wait for the claim it repeats. */
@@ -331,22 +334,26 @@ export class DebateSession {
           const fallacies: Fallacy[] = a.fallacies.map((f) => ({ ...f, ...flag, id: `f${++this.seq}`, utteranceId: u.id, speaker, at: u.start }));
           const claims: Claim[] = a.claims.map((c) => ({ ...c, ...flag, id: `c${++this.seq}`, utteranceId: u.id, speaker, at: u.start, status: "searching" }));
           this.set({ fallacies: [...this.state.fallacies, ...fallacies], claims: [...this.state.claims, ...claims] });
-          // Audio is only replayed for moments; a live debate would otherwise keep hours of it in memory.
-          if (!claims.length && !fallacies.length) this.dropClips(u.id);
           for (const c of claims) {
-            const done = this.checkOnce(c, u.text);
+            const done = this.checkOnce(c, u.text).finally(() => this.releaseAudio());
             this.checks.set(c.id, done);
             void this.track(done);
           }
         } catch (e) {
           this.set({ errors: [...this.state.errors, `Análise falhou (${u.start.toFixed(0)}s): ${errText(e)}`] });
+        } finally {
+          this.analyzed.add(u.id);
+          this.releaseAudio();
         }
       }),
     );
   }
 
-  private dropClips(utteranceId: string) {
-    this.set({ utterances: this.state.utterances.map((x) => (x.id === utteranceId && x.closed ? { ...x, clips: [] } : x)) });
+  /** Audio is only replayed for moments; a live debate would otherwise keep hours of it in memory. */
+  private releaseAudio() {
+    const keep = replayableTurns(this.state.claims, this.state.fallacies);
+    const over = (u: Utterance) => u.clips.length > 0 && this.analyzed.has(u.id) && !keep.has(u.id);
+    if (this.state.utterances.some(over)) this.set({ utterances: this.state.utterances.map((u) => (over(u) ? { ...u, clips: [] } : u)) });
   }
 
   private namingDue(): boolean {
