@@ -4,7 +4,8 @@
 :root {
   --bg: #0e1320; --panel: #151c2b; --panel-2: #1b2436; --line: #263147;
   --fg: #e7ebf3; --muted: #8e98ad; --tally: #ff4d5e;
-  --s1: #5aa9ff; --s2: #ff8a5c; --s3: #b9a2ff; --s4: #4fd1a5;
+  /* One colour per voice (maxSpeakers goes up to 8); scripts/speaker-colors.test.ts checks contrast and that no two look alike. */
+  --s1: #5892fa; --s2: #fa6931; --s3: #d5aeff; --s4: #1edb9b; --s5: #dbff78; --s6: #de5db9; --s7: #aef3fd; --s8: #f8b50f;
   --v-true: #3fbf7f; --v-false: #ef4f5a; --v-mis: #e6b03a; --v-imp: #9aa6bd; --v-none: #6f7a90;
   --gold: #f4c542;
   --accent-a: #5aa9ff; --accent-b: #b9a2ff; --on-accent: #0b1020;
@@ -21,7 +22,7 @@
   :root {
     --bg: #eef1f6; --panel: #ffffff; --panel-2: #f5f7fb; --line: #d6dce8;
     --fg: #131a29; --muted: #5a6479; --tally: #d92637;
-    --s1: #1f6fd1; --s2: #d0532a; --s3: #7151d6; --s4: #138a63;
+    --s1: #135bd7; --s2: #a94813; --s3: #6f58ac; --s4: #1c7263; --s5: #3a3700; --s6: #7d019e; --s7: #014365; --s8: #6e422d;
     --v-true: #1d8a55; --v-false: #cf2e3a; --v-mis: #a87700; --v-imp: #5f6b82; --v-none: #7c869a;
     --gold: #b88a00;
     --accent-a: #1f6fd1; --accent-b: #7151d6; --on-accent: #ffffff;

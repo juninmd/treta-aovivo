@@ -1,7 +1,10 @@
 import { speakerPhoto } from "../core/score";
 import type { Speaker } from "../core/types";
 
-export const speakerColor = (id: number) => `var(--s${(id % 4) + 1})`;
+/** As many as the voices a debate can have (`maxSpeakers`), so no two people share a colour. */
+export const SPEAKER_COLORS = 8;
+
+export const speakerColor = (id: number) => `var(--s${(id % SPEAKER_COLORS) + 1})`;
 
 export const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
