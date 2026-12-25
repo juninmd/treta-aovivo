@@ -17,7 +17,7 @@ Treta ao Vivo: a Tauri 2 desktop app that follows a live debate. It transcribes 
 - Rust: `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --lib` (run in `src-tauri/`, as in CI on Windows)
 - Real-video smoke: `pnpm homologate --url <link>` (writes `homologation/report.{md,json}`)
 - README screenshots: `pnpm screenshots`
-- Local Whisper server: `pnpm whisper:local`
+- Local Whisper server: `pnpm whisper:local`; its HTTP tests (fake model, nothing to install): `python3 -m unittest discover -s tools/whisper-server`
 
 ## Structure
 - `src/core/`: pipeline, transcription, fact-checking, scoring, search and provider logic (pure, unit-tested)
