@@ -41,6 +41,19 @@ export function rankMoments(claims: Claim[], fallacies: Fallacy[], limit = 10): 
   return items.sort((a, b) => b.weight - a.weight || a.at - b.at).slice(0, limit);
 }
 
+/** Twice what the list shows: a review or a corrected name can still take a moment out and let the next one in. */
+const KEPT_MOMENTS = 20;
+
+/**
+ * Turns whose audio may still be replayed: the ranked moments, the doubtful ones that would rank
+ * if a person confirmed who spoke, and those with a check still to finish.
+ */
+export function replayableTurns(claims: Claim[], fallacies: Fallacy[]): Set<string> {
+  const confirmed = <T extends Claim | Fallacy>(x: T): T => (x.uncertain ? { ...x, uncertain: false } : x);
+  const ranked = [...rankMoments(claims, fallacies, KEPT_MOMENTS), ...rankMoments(claims.map(confirmed), fallacies.map(confirmed), KEPT_MOMENTS)];
+  return new Set([...ranked, ...claims.filter((c) => c.status !== "done")].map((x) => x.utteranceId));
+}
+
 const SummarySchema = z.object({
   resumo: z.string().describe("3 a 5 frases sobre como foi o debate"),
   momentoMaisQuente: z.string().describe("o embate mais acalorado, em uma frase"),
