@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { EmbeddingModel, LanguageModel, TranscriptionModel } from "ai";
+import { keyIsPrivate } from "./endpoints";
 
 export type FetchFn = typeof globalThis.fetch;
 
@@ -66,10 +67,11 @@ export function normalizeBaseURL(url: string): string {
   return u.toString().replace(/\/+$/, "");
 }
 
-/** Lists model ids from an OpenAI-compatible GET /models. */
-export async function listModels(ep: Pick<Endpoint, "baseURL" | "apiKey">, fetchFn: FetchFn = fetch): Promise<string[]> {
+/** Lists model ids from an OpenAI-compatible GET /models. The key is left out of plain http to another machine. */
+export async function listModels(ep: Pick<Endpoint, "baseURL" | "apiKey">, fetchFn: FetchFn = fetch, signal?: AbortSignal): Promise<string[]> {
   const res = await fetchFn(`${normalizeBaseURL(ep.baseURL)}/models`, {
-    headers: ep.apiKey ? { Authorization: `Bearer ${ep.apiKey}` } : {},
+    headers: ep.apiKey && keyIsPrivate(ep.baseURL) ? { Authorization: `Bearer ${ep.apiKey}` } : {},
+    signal,
   });
   if (!res.ok) throw new Error(`GET /models respondeu ${res.status}`);
   const body = (await res.json()) as { data?: { id?: unknown }[] };
